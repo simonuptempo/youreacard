@@ -41,11 +41,9 @@ func run():
 	check(res.bonus and g.lives == 4 and g.points == before and g.streak == 0, "missed bonus costs nothing")
 	g.next_round()
 	check(g.phase == "ready" and g.level == 7, "on to level 7")
-	# Free first miss, then misses cost a life.
+	# Every miss costs a weight.
 	start(g); res = wrong(g); g.next_round()
-	check(res.get("free_miss", false) and g.lives == 4 and g.level == 7, "first miss is free")
-	start(g); res = wrong(g); g.next_round()
-	check(not res.get("free_miss", false) and g.lives == 3, "second miss costs a weight")
+	check(g.lives == 3 and g.level == 7, "a miss costs a weight")
 	check(not g.restore_counterweight(), "can't buy past three")
 	g.lives = 2
 	var pts := g.points
@@ -79,7 +77,7 @@ func run():
 	check(screen.g.restore_counterweight(), "revive from the landed screen")
 	screen._build_ready()
 	if fails == 0:
-		print("SEE SAW POINTS OK: scoring, free miss, callback levels, no-risk bonus, purchase limits and revival")
+		print("SEE SAW POINTS OK: scoring, misses, callback levels, no-risk bonus, purchase limits and revival")
 	quit(1 if fails else 0)
 func shot(name: String):
 	if OS.get_environment("OUT") == "": return

@@ -4,9 +4,9 @@ extends RefCounted
 ##
 ## Levels come in pairs: a new number of cards with plenty of time, then the same
 ## number with less time (see LEVELS). Answer every question right to move up.
-## The first miss on a level is free: new cards, same level. Every later miss on
-## that level costs a life. Lose all your lives and the game is over. Your score
-## is accumulated points minus counterweight purchases.
+## A miss costs a life and you try the same level again with new cards. Lose all
+## your lives and the game is over. Your score is accumulated points minus
+## counterweight purchases.
 ##
 ## Phases: "ready" (about to show a level), "show" (cards face up),
 ## "ask" (answering), "between" (round finished, see last_result), "over".
@@ -45,7 +45,6 @@ var cards: Array = []          # the cards shown this round, in order
 var questions: Array = []
 var q_index := 0
 var rounds_played := 0
-var missed_this_level := false   # the first miss on a level is free
 ## After a round: {"cleared": bool, "question": q, "picked": int} (picked = -1 if cleared)
 var last_result := {}
 
@@ -59,7 +58,6 @@ func setup(seed_value: int, start_level := 1) -> SeeSaw:
 	bonus_pending = false
 	bonus_active = false
 	rounds_played = 0
-	missed_this_level = false
 	rng.seed = seed_value
 	level = start_level
 	lives = START_LIVES
@@ -152,7 +150,6 @@ func answer(i: int) -> Dictionary:
 			last_result = {"cleared": true, "question": q, "picked": -1}
 			earned += 50
 			history[level] = cards.duplicate(true)
-			missed_this_level = false
 			# Lou's counterweight: an extra life.
 			if earns_counterweight(level):
 				lives += 1
@@ -165,15 +162,6 @@ func answer(i: int) -> Dictionary:
 	else:
 		res["round_over"] = true
 		last_result = {"cleared": false, "question": q, "picked": i}
-		if not missed_this_level:
-			# The first miss on a level is free: new cards, same level, no life lost.
-			missed_this_level = true
-			res["free_miss"] = true
-			last_result["free_miss"] = true
-			phase = "between"
-			points += earned
-			res["points"] = earned
-			return res
 		lives -= 1
 		if lives <= 0:
 			res["game_over"] = true

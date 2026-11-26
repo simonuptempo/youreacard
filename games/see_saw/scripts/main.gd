@@ -15,7 +15,7 @@ const RULES := """[b]Look. Remember. Answer.[/b]
 [b]STAY IN THE AIR[/b]
  • Three counterweights keep your seesaw seat up.
  • Answer every question correctly to advance. A miss shows you the cards and the right answer, then gives you new cards at the same level.
- • Your first miss on a level is free. After that, each miss on that level removes a counterweight and lowers you.
+ • Each miss removes a counterweight and lowers you.
  • At zero counterweights, you land. Spend 250 points to restore one and keep playing, or finish your run.
  • You can also restore a counterweight between levels, up to three. Spending subtracts from your score.
  • [b]Lou's counterweight:[/b] clear Level 5, Level 8, and Level 10 and every level after it, to earn an extra counterweight (an extra life).
@@ -116,7 +116,7 @@ func show_rules() -> Control:
 		["reference", "2 · REMEMBER & ANSWER", "Cards turn face down. Answer questions about their [b]ranks, suits, order and faces[/b].\nGet every question right to advance.", "#7cdbca"],
 		["check", "MAKE EVERY ANSWER COUNT", "[b]Correct answer[/b]  ·  10 × your level\n[b]Level cleared[/b]  ·  +50 points\n[b]5 correct in a row[/b]  ·  +100 points", "#ffce3a"],
 		["replay", "A BLAST FROM THE LAST LEVEL", "After Levels [b]6, 8, 10…[/b], try a bonus question about the level just before.\n[b]+50 if correct.[/b] Miss? No counterweight lost.", "#ffb399"],
-		["replay", "KEEP YOUR SEAT IN THE AIR", "Start with [b]3 counterweights[/b]. Your [b]first miss on a level is free[/b]. After that, each miss removes one: you sink and retry the level.\nLanded? Finish, or spend [b]250 points[/b] to restore one and keep going.", "#7cdbca"],
+		["replay", "KEEP YOUR SEAT IN THE AIR", "Start with [b]3 counterweights[/b]. Each miss removes one: you sink and retry the level.\nLanded? Finish, or spend [b]250 points[/b] to restore one and keep going.", "#7cdbca"],
 		["check", "LOU'S COUNTERWEIGHT", "Clear [b]Level 5[/b], [b]Level 8[/b], and [b]Level 10[/b] and every level after it, to earn an extra counterweight: [b]one more life[/b].", "#ff9f43"],
 		["camera", "MAKE THE CARDS YOURS", "Open [b]My Cards[/b] or tap a face on the menu. Every card from [b]2 to Ace[/b] has a character, and [b]Lou[/b] is the counterweight. Put yourself, friends or pets on any of them.\nYour faces and names become part of the questions!", "#ffce3a"]
 	]

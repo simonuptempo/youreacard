@@ -27,6 +27,10 @@ const KINDS := {
 }
 
 
+## "Who was on the card?" waits until this level; before it, only numbers, suits and places.
+const CHARACTER_FROM := 7
+
+
 static func questions_for_level(level: int) -> int:
 	return SeeSaw.questions_for(level)
 
@@ -64,7 +68,7 @@ static func _pick_kind(cards: Array, level: int, rng: RandomNumberGenerator, use
 		var w: int = spec[1] if level <= 4 else spec[2]
 		if n < spec[0] or w <= 0 or used.has(k):
 			continue
-		if k == "character" and _face_positions(cards).is_empty():
+		if k == "character" and (level < CHARACTER_FROM or _face_positions(cards).is_empty()):
 			continue
 		pool.append([k, w])
 		total += w

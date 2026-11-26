@@ -61,8 +61,7 @@ func _process(_d: float) -> bool:
 			var bonus := g.bonus_active
 			game._pick(pick)
 			if pick != right and not bonus:
-				var free: bool = g.last_result.get("free_miss", false)
-				check(g.lives == (lives if free else lives - 1), "life not lost (free miss: %s)" % free)
+				check(g.lives == lives - 1, "life not lost")
 				check(game._hearts.lives == g.lives, "hearts not updated")
 			else:
 				# skip the little "Right!" pause

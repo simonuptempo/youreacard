@@ -68,19 +68,26 @@ func _init() -> void:
 		if SeeSaw.earns_counterweight(lv): cw.append(lv)
 	check(cw == [5, 8, 10, 11, 12, 13, 14], "counterweight levels %s" % [cw])
 
-	# First miss on a level is free; the second costs a life; clearing resets it.
+	# Every miss costs a life.
 	var f := SeeSaw.new().setup(3)
-	for attempt in 3:
-		f.start_round(); f.hide_cards()
-		var res := f.answer((int(f.question()["answer"]) + 1) % f.question()["options"].size())
-		check(res.get("free_miss", false) == (attempt == 0), "free miss on attempt %d" % attempt)
-		f.next_round()
-	check(f.lives == 1 and f.level == 1, "two paid misses after the free one: lives %d" % f.lives)
 	f.start_round(); f.hide_cards()
-	while f.phase == "ask": f.answer(f.question()["answer"])
-	f.next_round()
-	check(f.level == 2 and not f.missed_this_level, "clearing resets the free miss")
-	print("free miss OK")
+	f.answer((int(f.question()["answer"]) + 1) % f.question()["options"].size())
+	check(f.lives == 2 and f.level == 1, "a miss costs a life: lives %d" % f.lives)
+
+	# No "Who was on the card?" before Level 7.
+	var rq := RandomNumberGenerator.new(); rq.seed = 11
+	var early := 0
+	var later := 0
+	for i in 3000:
+		var lv := 1 + i % 10
+		var deck := SSCards.build_deck()
+		SSQuestions._shuffle(deck, rq)
+		for q in SSQuestions.make_round(deck.slice(0, SeeSaw.level_spec(lv)[0]), lv, rq, SeeSaw.questions_for(lv)):
+			if q["kind"] == "character":
+				if lv < 7: early += 1
+				else: later += 1
+	check(early == 0 and later > 0, "character questions: %d before Level 7, %d after" % [early, later])
+	print("character questions wait for Level 7 (%d asked on Levels 7-10)" % later)
 	print("perfect player reached level %d with %d lives" % [g.level, g.lives])
 
 	# Random player: game always ends, lives never negative.
