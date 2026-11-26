@@ -20,6 +20,10 @@ const RULES := """[b]Look. Remember. Answer.[/b]
  • You can also restore a counterweight between levels, up to three. Spending subtracts from your score.
  • [b]Lou's counterweight:[/b] clear Level 5, Level 8, and Level 10 and every level after it, to earn an extra counterweight (an extra life).
 
+[b]TWO PLAYERS[/b]
+ • [b]Pass & Play:[/b] two players on one phone get the same cards and questions. Take turns, one level each, and don't peek. If one of you lands, the other gets the same number of turns: stay in the air and you win. If you both land, points decide.
+ • [b]Challenge a friend:[/b] make a code and send it. You each play one run with the same cards, places and questions, whenever you like, and see who scored more once you've both played. Under 13, you play with a nickname and only with friends who share a code. There's no chat.
+
 [b]You're a Card[/b]
 Every card from 2 to Ace has a character on it, and Lou is on the counterweight. Put yourself, your friends or your pets on any of them. Tap a preview card or My Cards, then take a photo or upload one and cartoonify it. Your faces and names appear in the game and its memory questions. These cards are shared with your other games."""
 
@@ -183,6 +187,8 @@ func show_rules() -> Control:
 		["replay", "A BLAST FROM THE LAST LEVEL", "After Levels [b]6, 8, 10…[/b], try a bonus question about the level just before.\n[b]+50 if correct.[/b] Miss? No counterweight lost.", "#ffb399"],
 		["replay", "KEEP YOUR SEAT IN THE AIR", "Start with [b]3 counterweights[/b]. Each miss removes one: you sink and retry the level.\nLanded? Finish, or spend [b]250 points[/b] to restore one and keep going.", "#7cdbca"],
 		["check", "LOU'S COUNTERWEIGHT", "Clear [b]Level 5[/b], [b]Level 8[/b], and [b]Level 10[/b] and every level after it, to earn an extra counterweight: [b]one more life[/b].", "#ff9f43"],
+		["play", "PASS & PLAY", "Two players, one phone, [b]the same cards and questions[/b]. Take turns, one level each, and no peeking!\nLand first and your friend gets the same number of turns. Whoever stays in the air wins; if you both land, [b]points decide[/b].", "#3cb97a"],
+		["play", "CHALLENGE A FRIEND", "Make a code and send it. You each play [b]one run[/b] with the same cards, places and questions, whenever you like. Once you've both played, you see who scored more.", "#4c8dff"],
 		["camera", "MAKE THE CARDS YOURS", "Open [b]My Cards[/b] or tap a face on the menu. Every card from [b]2 to Ace[/b] has a character, and [b]Lou[/b] is the counterweight. Put yourself, friends or pets on any of them.\nYour faces and names become part of the questions!", "#ffce3a"]
 	]
 	for section in sections:
