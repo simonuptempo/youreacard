@@ -41,6 +41,8 @@ var _shield_label: Label
 var _heist_picker: Control
 var _bot_running := false
 var _shield_voice_cursor := 0
+var _my_shields := 0            # shields you held last we looked (a rise = you just found one)
+var _shield_round_told := -1    # the Piece round we last said "Starting this round with…"
 var _voices: Node
 var _speech_bubble: Control
 var _speaking_card: WarCardView
@@ -127,6 +129,7 @@ func _ready() -> void:
 	gear.pressed.connect(_show_settings)
 	add_child(gear)
 	_shield_voice_cursor = g.events.size()
+	_my_shields = int(g.shields[ME])
 	_build_mode()
 	if not _resumed and g.phase() == "war": _voices.react("game_start")
 	if _online:
@@ -363,6 +366,7 @@ func _make_panel(p: int, y: float) -> void:
 
 
 func _sync_panels() -> void:
+	if not _fast and not _animating: _check_shield_found()
 	if is_instance_valid(_shield_label):
 		_shield_label.text = "Your secret shields: %d" % g.shields[ME] if g.shields[ME] > 0 else ""
 	for p in 2:
@@ -606,6 +610,7 @@ func _fast_forward() -> void:
 	_fast_factor = 1.0
 	if not is_inside_tree():
 		return
+	_check_shield_found()
 	if is_instance_valid(_hold_fill): _hold_fill.size.x = 0
 	if is_instance_valid(_main_btn):
 		_main_btn.disabled = false
@@ -925,6 +930,7 @@ func _skip_war() -> void:
 	_show_faceoff(g.last_faceoff, false)
 	_sync_piles()
 	_sync_panels()
+	_check_shield_found()
 	_round_over_war()
 
 
@@ -965,6 +971,10 @@ func _build_piece() -> void:
 	_main_btn = _btn("Ready for War", Vector2(36, 1126), Vector2(648, 112), UI.ACCENT, 34)
 	_main_btn.pressed.connect(_done_piece)
 	_sync_piece()
+	_my_shields = int(g.shields[ME])
+	if g.shields[ME] > 0 and _shield_round_told != g.round_number:
+		_shield_round_told = g.round_number
+		_shield_note("Starting this round with %d Shield%s" % [g.shields[ME], "" if g.shields[ME] == 1 else "s"])
 
 
 func _sync_piece() -> void:
@@ -1302,6 +1312,8 @@ func _play_shield_voice() -> void:
 	var reaction := ""
 	for i in range(_shield_voice_cursor, g.events.size()):
 		var event: Dictionary = g.events[i]
+		if event.get("kind", "") == "shield" and int(event.get("p", -1)) == 1 - ME:
+			_shield_note("%s blocked your heist with a Shield." % g.nm(1 - ME))
 		if int(event.get("p", -1)) != ME: continue
 		match event.get("kind", ""):
 			"heist":
@@ -1310,6 +1322,58 @@ func _play_shield_voice() -> void:
 			"lock": reaction = "set_complete"
 	_shield_voice_cursor = g.events.size()
 	if reaction != "": _voices.react(reaction)
+
+
+## War: did one of your face-down cards just turn out to be a secret Shield?
+func _check_shield_found() -> void:
+	var now := int(g.shields[ME])
+	if now > _my_shields:   # shields only ever arrive during War (Piece only uses them up)
+		_shield_note("One of those face-down cards was a secret Shield that will block your opponent's heist on the next Piece round!")
+	_my_shields = now
+
+
+## A short note with a gold shield: tap to close, or it goes away by itself.
+func _shield_note(text: String) -> void:
+	var old := get_node_or_null("ShieldNote")
+	if old:
+		old.name = "ShieldNoteOld"
+		old.queue_free()
+	var o := Button.new()
+	o.name = "ShieldNote"
+	o.flat = true
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	o.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	o.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	o.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	o.add_child(dim)
+	var panel := UI.panel(Vector2(36, 470), Vector2(648, 290), Color("#1f2540"), 22)
+	panel.add_theme_stylebox_override("panel", UI.box(Color("#1f2540"), 22, Color("#e0b23a"), 4))
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	o.add_child(panel)
+	var icon := TextureRect.new()
+	icon.texture = _symbol_texture("shield", true, Color("#e0b23a"))
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.position = Vector2(318, 492)
+	icon.size = Vector2(84, 84)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	o.add_child(icon)
+	var label := UI.label(text, Vector2(60, 586), Vector2(600, 150), 28, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	label.add_theme_font_override("font", UI.font(800))
+	o.add_child(label)
+	o.pressed.connect(o.queue_free)
+	add_child(o)
+	Sfx.play("set_complete")
+	o.modulate.a = 0.0
+	var t := o.create_tween()
+	t.tween_property(o, "modulate:a", 1.0, 0.18)
+	t.tween_interval(4.0 if text.length() > 60 else 2.6)
+	t.tween_property(o, "modulate:a", 0.0, 0.3)
+	t.tween_callback(o.queue_free)
 
 
 func _choose_heist() -> void:
