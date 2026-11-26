@@ -23,6 +23,10 @@ var _left := 0.0           # seconds left to look
 var _token := 0            # bumps whenever a step is taken, cancelling stale timers
 var _over: Control
 var new_best := false
+# Pass-and-play: both players' games (same seed), whose turn it is, turns each has had.
+var players: Array = []
+var _turn := 0
+var _turns := [0, 0]
 
 
 func _ready() -> void:
@@ -34,11 +38,20 @@ func _ready() -> void:
 	g = SeeSaw.new()
 	var s := OS.get_environment("SEESAW_SEED")
 	var lv := OS.get_environment("SEESAW_LEVEL")
-	g.setup(int(s) if s != "" else randi(), int(lv) if lv != "" else 1)
+	var seed_value := int(s) if s != "" else randi()
+	match SSPlay.mode:
+		"pass":
+			players = [SeeSaw.new().setup(seed_value), SeeSaw.new().setup(seed_value)]
+			g = players[0]
+		"online":
+			# Pick up an unfinished run where it left off (the same cards are never dealt twice).
+			var resumed := SeeSaw.replay(SSPlay.online_seed, SSPlay.saved_moves(SSPlay.online_code))
+			g = resumed if resumed != null else SeeSaw.new().setup(SSPlay.online_seed)
+		_:
+			g.setup(seed_value, int(lv) if lv != "" else 1)
 	var back := UI.button("‹", Vector2(16, 36), Vector2(64, 64), DARK, 40)
-	back.pressed.connect(func():
-		SSBest.submit(g.score())
-		get_tree().change_scene_to_file("res://games/see_saw/scenes/main.tscn"))
+	back.name = "Back"
+	back.pressed.connect(_leave)
 	add_child(back)
 	_level_lbl = UI.label("", Vector2(100, 36), Vector2(360, 64), 38, UI.ACCENT)
 	_level_lbl.add_theme_font_override("font", UI.font(900))
@@ -56,7 +69,43 @@ func _ready() -> void:
 	_secs = UI.label("", Vector2(632, 140), Vector2(72, 50), 30, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT)
 	_secs.add_theme_font_override("font", UI.font(900))
 	add_child(_secs)
-	_build_ready()
+	match SSPlay.mode:
+		"pass":
+			_hearts.avatar.visible = false   # two players share this phone: no single face
+			_handoff(0)
+		"online":
+			_resume()
+		_:
+			_build_ready()
+
+
+func _leave() -> void:
+	match SSPlay.mode:
+		"pass":
+			get_tree().change_scene_to_file("res://games/see_saw/scenes/main.tscn")
+		"online":
+			if g.moves.is_empty():
+				get_tree().change_scene_to_file("res://games/see_saw/scenes/online.tscn")
+			else:
+				_confirm_end_run()
+		_:
+			SSBest.submit(g.score())
+			get_tree().change_scene_to_file("res://games/see_saw/scenes/main.tscn")
+
+
+## Online: every move is saved on this phone as it happens.
+func _saved() -> void:
+	if SSPlay.mode == "online":
+		SSPlay.save_moves(SSPlay.online_code, g.moves)
+
+
+## Online: open the run wherever its saved moves left it.
+func _resume() -> void:
+	match g.phase:
+		"ask": _build_question()
+		"between": _advance()
+		"over": _game_over()
+		_: _build_ready()
 
 
 func _process(delta: float) -> void:
@@ -74,6 +123,8 @@ func _sync_top() -> void:
 	_level_lbl.text = "Memory bonus" if g.bonus_active else "Level %d" % g.level
 	_level_lbl.add_theme_font_size_override("font_size", 32)
 	_score_lbl.text = "%d points · Streak %d" % [g.points, g.streak]
+	if SSPlay.mode == "pass":
+		_score_lbl.text = "%s · %d points" % [SSPlay.names[_turn], g.points]
 	_hearts.lives = g.lives
 	var showing := g.phase == "show"
 	_bar_bg.visible = showing
@@ -140,7 +191,9 @@ func _build_ready() -> void:
 		restore.add_theme_color_override("font_color", UI.TEXT)
 		restore.disabled = not g.can_restore()
 		restore.pressed.connect(func():
-			if g.restore_counterweight(): _build_ready())
+			if g.restore_counterweight():
+				_saved()
+				_build_ready())
 
 
 ## Flip the cards face up and start the clock.
@@ -148,6 +201,7 @@ func _go() -> void:
 	if g.phase != "ready":
 		return
 	g.start_round()
+	_saved()
 	Sfx.play("draw")
 	_new_layer()
 	_left = g.show_seconds()
@@ -277,6 +331,7 @@ func _pick(i: int) -> void:
 	_answer_locked = true
 	var q := g.question()
 	var res := g.answer(i)
+	_saved()
 	_token += 1
 	_mark(i, int(res["answer"]))
 	_sync_top()
@@ -286,7 +341,7 @@ func _pick(i: int) -> void:
 			v.face_down = false
 			v.queue_redraw()
 		_txt(("Bonus! +%d points" % res["points"]) if res["correct"] else "No points this time. Your weights are safe!", Vector2(20, 1132), Vector2(680, 50), 27, GREEN if res["correct"] else UI.TEXT)
-		var next := _btn("On to Level %d" % g.level, Vector2(160, 1186), Vector2(400, 80), UI.ACCENT, 30)
+		var next := _btn(_next_label("On to Level %d" % g.level), Vector2(160, 1186), Vector2(400, 80), UI.ACCENT, 30)
 		next.pressed.connect(_advance)
 	elif res["correct"] and not res["round_over"]:
 		_txt("+%d points%s" % [res["points"], " · Streak bonus!" if res["streak_bonus"] else ""], Vector2(20, 1170), Vector2(680, 60), 40, GREEN, 900)
@@ -308,7 +363,7 @@ func _pick(i: int) -> void:
 				if SSCards.same(v.card, q["card"]):
 					v.glow = true
 		_txt("Not quite. " + SSQuestions.reveal(q), Vector2(20, 1132), Vector2(680, 50), 28, WRONG, 800)
-		var label := "You landed · Continue" if res["game_over"] else "Try Level %d again" % g.level
+		var label := "You landed · Continue" if res["game_over"] else _next_label("Try Level %d again" % g.level)
 		var b := _btn(label, Vector2(160, 1186), Vector2(400, 80), UI.ACCENT, 30)
 		b.pressed.connect(_advance)
 
@@ -343,7 +398,7 @@ func _show_counterweight(earned: int) -> void:
 	line.add_theme_font_override("font", UI.font(800))
 	o.add_child(line)
 	Sfx.play("grand")
-	var next := UI.button("On to Level %d" % g.level, Vector2(160, 830), Vector2(400, 100), UI.ACCENT, 34)
+	var next := UI.button(_next_label("On to Level %d" % g.level), Vector2(160, 830), Vector2(400, 100), UI.ACCENT, 34)
 	next.name = "Next"
 	next.add_theme_font_override("font", UI.font(800))
 	next.pressed.connect(_advance)
@@ -355,9 +410,132 @@ func _advance() -> void:
 	if g.phase == "over":
 		_game_over()
 	elif g.phase == "between":
+		var bonus_next := g.bonus_pending
 		g.next_round()
 		if g.bonus_active: _build_question()
+		elif SSPlay.mode == "pass" and not bonus_next: _end_turn()
 		else: _build_ready()
+
+
+## Pass-and-play: after a round the phone goes to the other player (a memory bonus
+## stays with the player who earned it).
+func _next_label(solo_text: String) -> String:
+	if SSPlay.mode != "pass" or g.bonus_pending:
+		return solo_text
+	if _game_ends_after_turn():
+		return "See who won"
+	return "Pass to %s" % SSPlay.names[1 - _turn]
+
+
+## Equal turns: the game ends once both have landed, or once one has landed and the
+## other has had the same number of turns.
+func _game_ends_after_turn() -> bool:
+	var turns := _turns.duplicate()
+	turns[_turn] += 1
+	var out0: bool = players[0].phase == "over"
+	var out1: bool = players[1].phase == "over"
+	return (out0 and out1) or (turns[0] == turns[1] and (out0 or out1))
+
+
+func _end_turn() -> void:
+	var ends := _game_ends_after_turn()
+	_turns[_turn] += 1
+	if ends:
+		_pass_results()
+	else:
+		_handoff(1 - _turn)
+
+
+## A blank screen between turns: nothing from the last turn shows, just the race.
+func _handoff(who: int) -> void:
+	_new_layer()
+	var cover := ColorRect.new()
+	cover.color = UI.BG
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	_layer.add_child(cover)
+	var first: bool = _turns[0] == 0 and _turns[1] == 0
+	_txt("Pass to" if not first else "First up", Vector2(20, 150), Vector2(680, 50), 32, UI.MUTED, 700)
+	_txt(SSPlay.names[who], Vector2(20, 200), Vector2(680, 100), 72, UI.ACCENT, 900)
+	_txt("%s, no peeking!" % SSPlay.names[1 - who], Vector2(20, 310), Vector2(680, 50), 30, UI.TEXT, 700)
+	_race_board(Vector2(60, 420))
+	var go := _btn("I'm %s · Go!" % SSPlay.names[who], Vector2(110, 960), Vector2(500, 110), UI.ACCENT, 36)
+	go.pressed.connect(func():
+		_turn = who
+		g = players[who]
+		_build_ready())
+	var quit := _btn("Quit game", Vector2(210, 1110), Vector2(300, 70), DARK, 24)
+	quit.add_theme_color_override("font_color", UI.TEXT)
+	quit.pressed.connect(_leave)
+
+
+## Both players: level, counterweights, points.
+func _race_board(at: Vector2) -> void:
+	_layer.add_child(UI.panel(at, Vector2(600, 400), UI.PANEL, 22))
+	for i in 2:
+		var p: SeeSaw = players[i]
+		var y := at.y + 30 + i * 180
+		_txt(SSPlay.names[i], Vector2(at.x + 30, y), Vector2(540, 50), 36, UI.TEXT, 900, HORIZONTAL_ALIGNMENT_LEFT)
+		var state := "Landed" if p.phase == "over" else "Level %d" % p.level
+		_txt("%s · %d points" % [state, p.points], Vector2(at.x + 30, y + 54), Vector2(540, 40), 26, UI.MUTED if p.phase == "over" else UI.ACCENT, 800, HORIZONTAL_ALIGNMENT_LEFT)
+		for k in p.lives:
+			_layer.add_child(UI.panel(Vector2(at.x + 32 + k * 34, y + 106), Vector2(26, 26), UI.ACCENT if k < 3 else Color("#ff9f43"), 5))
+		if p.lives == 0:
+			_txt("No counterweights left", Vector2(at.x + 30, y + 100), Vector2(540, 36), 22, WRONG, 700, HORIZONTAL_ALIGNMENT_LEFT)
+
+
+func _pass_winner() -> int:
+	var a: SeeSaw = players[0]
+	var b: SeeSaw = players[1]
+	if a.phase == "over" and b.phase != "over": return 1
+	if b.phase == "over" and a.phase != "over": return 0
+	if a.points != b.points: return 0 if a.points > b.points else 1
+	if a.level != b.level: return 0 if a.level > b.level else 1
+	return -1
+
+
+func _pass_results() -> void:
+	_new_layer()
+	_sync_top()
+	var cover := ColorRect.new()
+	cover.color = UI.BG
+	cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(cover)
+	var w := _pass_winner()
+	Sfx.play("grand")
+	_txt("It's a tie!" if w < 0 else "%s wins!" % SSPlay.names[w], Vector2(20, 140), Vector2(680, 100), 64, UI.ACCENT, 900)
+	var why := ""
+	if players[0].phase == "over" and players[1].phase == "over":
+		why = "You both landed in the same round, so points decide." if w >= 0 else "Same round, same points, same level!"
+	elif w >= 0:
+		why = "%s stayed in the air longer." % SSPlay.names[w]
+	_txt(why, Vector2(40, 250), Vector2(640, 90), 28, UI.TEXT, 700)
+	_race_board(Vector2(60, 370))
+	var again := _btn("Rematch", Vector2(160, 900), Vector2(400, 104), UI.ACCENT, 38)
+	again.pressed.connect(func(): get_tree().reload_current_scene())
+	var menu := _btn("Menu", Vector2(160, 1020), Vector2(400, 84), DARK, 32)
+	menu.add_theme_color_override("font_color", Color.WHITE)
+	menu.pressed.connect(func(): get_tree().change_scene_to_file("res://games/see_saw/scenes/main.tscn"))
+
+
+## Pass-and-play: this player landed. Buy a counterweight back, or hand over the phone.
+func _pass_landed() -> void:
+	_new_layer()
+	_sync_top()
+	_layer.add_child(UI.panel(Vector2(40, 220), Vector2(640, 760), UI.PANEL, 24))
+	_txt("%s landed!" % SSPlay.names[_turn], Vector2(40, 260), Vector2(640, 80), 52, UI.ACCENT, 900)
+	_txt("%d points · %d level%s cleared" % [g.points, g.level - 1, "" if g.level == 2 else "s"], Vector2(40, 360), Vector2(640, 50), 30, UI.TEXT, 700)
+	var other: SeeSaw = players[1 - _turn]
+	var note := "If %s lands in their matching turn, points decide. If not, %s wins." % [SSPlay.names[1 - _turn], SSPlay.names[1 - _turn]]
+	if other.phase == "over":
+		note = "You both landed, so points decide."
+	_txt(note, Vector2(70, 430), Vector2(580, 120), 26, UI.MUTED, 700)
+	if g.can_restore():
+		var restore := _btn("Back up! · Spend 250 points", Vector2(80, 600), Vector2(560, 84), GREEN, 28)
+		restore.pressed.connect(func():
+			if g.restore_counterweight(): _end_turn())
+	var pass_on := _btn(_next_label(""), Vector2(160, 760), Vector2(400, 104), UI.ACCENT, 34)
+	pass_on.pressed.connect(_end_turn)
 
 
 func _mark(picked: int, right: int) -> void:
@@ -430,6 +608,12 @@ func _flip_in(v: Control) -> void:
 # ------------------------------------------------------------------ game over
 
 func _game_over() -> void:
+	if SSPlay.mode == "pass":
+		_pass_landed()
+		return
+	if SSPlay.mode == "online":
+		_online_over()
+		return
 	_new_layer()
 	_sync_top()
 	var score := g.score()
@@ -465,6 +649,58 @@ func _game_over() -> void:
 	menu.pressed.connect(func():
 		SSBest.submit(g.score())
 		get_tree().change_scene_to_file("res://games/see_saw/scenes/main.tscn"))
+
+
+# ------------------------------------------------------------------ online run
+
+func _online_over() -> void:
+	_new_layer()
+	_sync_top()
+	_layer.add_child(UI.panel(Vector2(40, 220), Vector2(640, 840), UI.PANEL, 24))
+	_txt("You landed!", Vector2(40, 260), Vector2(640, 80), 56, UI.ACCENT, 900)
+	_txt("Your score", Vector2(40, 380), Vector2(640, 50), 32, UI.MUTED, 700)
+	_txt("%d" % g.score(), Vector2(40, 430), Vector2(640, 130), 96, UI.TEXT, 900)
+	var cleared := g.level - 1
+	_txt("%d level%s cleared" % [cleared, "" if cleared == 1 else "s"], Vector2(40, 560), Vector2(640, 44), 28, UI.MUTED, 700)
+	_txt("Finish to send your score and see who won.", Vector2(60, 630), Vector2(600, 80), 26, UI.TEXT, 700)
+	if g.can_restore():
+		var restore := _btn("Back up! · Spend 250 points", Vector2(80, 760), Vector2(560, 84), GREEN, 28)
+		restore.pressed.connect(func():
+			if g.restore_counterweight():
+				_saved()
+				_build_ready())
+	var finish := _btn("Finish and see results", Vector2(110, 900), Vector2(500, 104), UI.ACCENT, 32)
+	finish.pressed.connect(_finish_run)
+
+
+func _confirm_end_run() -> void:
+	var o := Control.new()
+	o.name = "EndRun"
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_child(dim)
+	o.add_child(UI.panel(Vector2(60, 400), Vector2(600, 440), UI.PANEL, 22))
+	var t := UI.label("End your run now?", Vector2(80, 440), Vector2(560, 60), 38, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	t.add_theme_font_override("font", UI.font(900))
+	o.add_child(t)
+	o.add_child(UI.label("Your score so far (%d points) is what counts. You can't play this challenge again." % g.score(), Vector2(90, 510), Vector2(540, 120), 26, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	var end := UI.button("End run and send score", Vector2(110, 650), Vector2(500, 80), WRONG, 28)
+	end.pressed.connect(_finish_run)
+	o.add_child(end)
+	var keep := UI.button("Keep playing", Vector2(110, 746), Vector2(500, 70), DARK, 26)
+	keep.pressed.connect(o.queue_free)
+	o.add_child(keep)
+	add_child(o)
+
+
+## The online screen sends the saved moves; the server replays them to check the score.
+func _finish_run() -> void:
+	SSPlay.save_moves(SSPlay.online_code, g.moves)
+	SSPlay.submit_code = SSPlay.online_code
+	get_tree().change_scene_to_file("res://games/see_saw/scenes/online.tscn")
 
 
 # ------------------------------------------------------------------ little drawings

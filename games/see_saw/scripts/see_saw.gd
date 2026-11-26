@@ -37,7 +37,14 @@ var bonus_pending := false
 var bonus_active := false
 const RESTORE_COST := 250
 
-var rng := RandomNumberGenerator.new()
+## Every round is dealt from (game seed, level, try number), so two players with the
+## same seed see the same cards, places and questions (see SSRng.round_seed).
+var game_seed := 0
+var attempts := {}             # level -> how many times its cards have been dealt
+var rng: SSRng
+## Every move, in order: "S" (cards dealt), an answer index, "R" (bought a counterweight).
+## replay() rebuilds a game from it; the online server checks scores the same way.
+var moves: Array = []
 var level := 1
 var lives := START_LIVES
 var phase := "ready"
@@ -58,7 +65,10 @@ func setup(seed_value: int, start_level := 1) -> SeeSaw:
 	bonus_pending = false
 	bonus_active = false
 	rounds_played = 0
-	rng.seed = seed_value
+	game_seed = seed_value & SSRng.M
+	attempts = {}
+	moves = []
+	rng = SSRng.new(game_seed)
 	level = start_level
 	lives = START_LIVES
 	phase = "ready"
@@ -98,6 +108,9 @@ func show_seconds() -> float:
 ## Deal this level's cards face up.
 func start_round() -> void:
 	assert(phase == "ready" or phase == "between")
+	attempts[level] = int(attempts.get(level, 0)) + 1
+	rng = SSRng.new(SSRng.round_seed(game_seed, level, attempts[level], 0))
+	moves.append("S")
 	var deck := SSCards.build_deck()
 	SSQuestions._shuffle(deck, rng)
 	cards = deck.slice(0, cards_for_level(level))
@@ -122,6 +135,7 @@ func question() -> Dictionary:
 func answer(i: int) -> Dictionary:
 	assert(phase == "ask")
 	var q: Dictionary = questions[q_index]
+	moves.append(i)
 	var ok := i == int(q["answer"])
 	var res := {"correct": ok, "answer": q["answer"], "round_over": false, "cleared": false, "game_over": false}
 	var earned := 0
@@ -179,6 +193,7 @@ func next_round() -> void:
 		bonus_pending = false
 		bonus_active = true
 		cards = history[bonus_level].duplicate(true)
+		rng = SSRng.new(SSRng.round_seed(game_seed, bonus_level, int(attempts.get(bonus_level, 1)), 1))
 		questions = SSQuestions.make_round(cards, bonus_level, rng, 1)
 		q_index = 0
 		phase = "ask"
@@ -194,6 +209,7 @@ func restore_counterweight() -> bool:
 	if not can_restore(): return false
 	points -= RESTORE_COST
 	lives += 1
+	moves.append("R")
 	if phase == "over": phase = "ready"
 	return true
 
@@ -201,3 +217,27 @@ func restore_counterweight() -> bool:
 ## Current spendable points, also the final score when the player ends the run.
 func score() -> int:
 	return points
+
+
+## Rebuild a game from its seed and moves. Returns null if a move isn't allowed
+## (the online server rejects that run). Matches replay() in the server's engine.ts.
+static func replay(seed_value: int, move_list: Array, start_level := 1) -> SeeSaw:
+	var g := SeeSaw.new().setup(seed_value, start_level)
+	for m in move_list:
+		if m is String and m == "S":
+			if g.phase == "between": g.next_round()
+			if g.phase != "ready": return null
+			g.start_round()
+			g.hide_cards()
+		elif m is String and m == "R":
+			if g.phase == "between": g.next_round()
+			if not g.restore_counterweight(): return null
+		elif (m is int or m is float) and float(m) == floorf(float(m)):
+			if g.phase == "between": g.next_round()
+			if g.phase != "ask": return null
+			var i := int(m)
+			if i < 0 or i >= g.question()["options"].size(): return null
+			g.answer(i)
+		else:
+			return null
+	return g

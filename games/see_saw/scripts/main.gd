@@ -64,26 +64,91 @@ func _ready() -> void:
 	how.add_theme_font_override("font", UI.font(600))
 	add_child(how)
 	var best := SSBest.get_best()
-	var best_lbl := UI.label("Best: %d points" % best if best > 0 else "", Vector2(20, 800), Vector2(680, 50), 32, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	var best_lbl := UI.label("Best: %d points" % best if best > 0 else "", Vector2(20, 790), Vector2(680, 50), 32, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
 	best_lbl.add_theme_font_override("font", UI.font(900))
 	best_lbl.name = "Best"
 	add_child(best_lbl)
-	var play := UI.button("Play", Vector2(110, 880), Vector2(500, 110), UI.ACCENT, 40)
+	var play := UI.button("Play", Vector2(110, 850), Vector2(500, 104), UI.ACCENT, 40)
+	play.name = "Play"
 	play.add_theme_font_override("font", UI.font(800))
 	play.pressed.connect(func():
 		Sfx.play("tap")
+		SSPlay.solo()
 		get_tree().change_scene_to_file("res://games/see_saw/scenes/game.tscn"))
 	add_child(play)
-	var rules := UI.button("How to Play", Vector2(368, 1016), Vector2(242, 84), Color("#2f3866"), 30)
+	var pass_play := UI.button("Pass & Play", Vector2(110, 970), Vector2(242, 84), Color("#3cb97a"), 30)
+	pass_play.name = "PassPlay"
+	pass_play.add_theme_font_override("font", UI.font(800))
+	pass_play.pressed.connect(show_pass_setup)
+	add_child(pass_play)
+	var challenge := UI.button("Challenge", Vector2(368, 970), Vector2(242, 84), Color("#4c8dff"), 30)
+	challenge.name = "Challenge"
+	challenge.tooltip_text = "Challenge a friend online"
+	challenge.add_theme_font_override("font", UI.font(800))
+	challenge.pressed.connect(func():
+		Sfx.play("tap")
+		get_tree().change_scene_to_file("res://games/see_saw/scenes/online.tscn"))
+	add_child(challenge)
+	var rules := UI.button("How to Play", Vector2(368, 1070), Vector2(242, 84), Color("#2f3866"), 30)
 	rules.add_theme_font_override("font", UI.font(800))
 	rules.pressed.connect(show_rules)
 	add_child(rules)
-	var customize := UI.button("My Cards", Vector2(110, 1016), Vector2(242, 84), Color("#7a4fd6"), 30)
+	var customize := UI.button("My Cards", Vector2(110, 1070), Vector2(242, 84), Color("#7a4fd6"), 30)
 	customize.name = "MyCards"
 	customize.add_theme_font_override("font", UI.font(800))
 	customize.pressed.connect(_customize.bind("pickpocket"))
 	add_child(customize)
-	add_child(UI.label("Your face, your friends, your pets.\nTake a photo or upload one in My Cards.", Vector2(50, 1120), Vector2(620, 86), 25, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	add_child(UI.label("Your face, your friends, your pets.\nTake a photo or upload one in My Cards.", Vector2(50, 1172), Vector2(620, 80), 23, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+
+
+## Pass & Play: two names, then one phone goes back and forth.
+func show_pass_setup() -> Control:
+	Sfx.play("tap")
+	var o := Control.new()
+	o.name = "PassSetup"
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_child(dim)
+	o.add_child(UI.panel(Vector2(40, 200), Vector2(640, 860), UI.PANEL, 24))
+	var h := UI.label("Pass & Play", Vector2(60, 230), Vector2(600, 64), 44, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	h.add_theme_font_override("font", UI.font(900))
+	o.add_child(h)
+	o.add_child(UI.label("Two players, one phone. You each get the same cards and questions. Take turns, one level at a time, and don't peek!", Vector2(80, 304), Vector2(560, 130), 25, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	var fields: Array = []
+	var defaults := [Profile.display_name if Profile.display_name != "" else "Player 1", "Player 2"]
+	for i in 2:
+		o.add_child(UI.label("Player %d" % (i + 1), Vector2(110, 450 + i * 130), Vector2(500, 34), 22, UI.MUTED))
+		var e := LineEdit.new()
+		e.name = "Name%d" % (i + 1)
+		e.position = Vector2(110, 486 + i * 130)
+		e.size = Vector2(500, 72)
+		e.max_length = 16
+		e.text = defaults[i]
+		e.select_all_on_focus = true
+		e.add_theme_font_size_override("font_size", 30)
+		e.add_theme_stylebox_override("normal", UI.box(Color("#f4f1ea"), 12))
+		e.add_theme_stylebox_override("focus", UI.box(Color("#ffffff"), 12, UI.ACCENT, 3))
+		e.add_theme_color_override("font_color", Color("#1b2038"))
+		o.add_child(e)
+		fields.append(e)
+	o.add_child(UI.label("Lose all your counterweights and you land. If one of you lands, the other gets the same number of turns. Whoever stays in the air wins; if you both land, points decide.", Vector2(80, 730), Vector2(560, 130), 21, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	var start := UI.button("Start", Vector2(110, 880), Vector2(500, 96), UI.ACCENT, 36)
+	start.name = "Start"
+	start.add_theme_font_override("font", UI.font(800))
+	start.pressed.connect(func():
+		var a: String = fields[0].text.strip_edges()
+		var b: String = fields[1].text.strip_edges()
+		SSPlay.pass_and_play(a if a != "" else "Player 1", b if b != "" and b != a else ("Player 2" if a != "Player 2" else "Player 1"))
+		get_tree().change_scene_to_file("res://games/see_saw/scenes/game.tscn"))
+	o.add_child(start)
+	var cancel := UI.button("Cancel", Vector2(210, 990), Vector2(300, 56), Color("#2f3866"), 24)
+	cancel.pressed.connect(o.queue_free)
+	o.add_child(cancel)
+	add_child(o)
+	return o
 
 
 func show_rules() -> Control:

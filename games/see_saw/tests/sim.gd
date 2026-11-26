@@ -17,8 +17,7 @@ func check(ok: bool, msg: String) -> void:
 
 func _init() -> void:
 	var kinds := {}
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
+	var rng := SSRng.new(42)
 	var total := 0
 	for i in 6000:
 		var n := 1 + (i % 16)
@@ -75,7 +74,7 @@ func _init() -> void:
 	check(f.lives == 2 and f.level == 1, "a miss costs a life: lives %d" % f.lives)
 
 	# No "Who was on the card?" before Level 7.
-	var rq := RandomNumberGenerator.new(); rq.seed = 11
+	var rq := SSRng.new(11)
 	var early := 0
 	var later := 0
 	for i in 3000:
@@ -104,7 +103,7 @@ func _init() -> void:
 					r.start_round()
 					r.hide_cards()
 			var q := r.question()
-			r.answer(r.rng.randi_range(0, q["options"].size() - 1))
+			r.answer(randi_range(0, q["options"].size() - 1))
 		check(r.phase == "over" and r.lives == 0, "random game %d didn't end" % s)
 		scores.append(r.score())
 	print("random player: avg points %.2f, max %d" % [scores.reduce(func(a, b): return a + b) / float(scores.size()), scores.max()])
@@ -114,6 +113,56 @@ func _init() -> void:
 	var b := SeeSaw.new().setup(99, 5)
 	a.start_round(); b.start_round()
 	check(str(a.cards) == str(b.cards) and str(a.questions) == str(b.questions), "not deterministic")
+
+	# Same seed, same (level, try): identical cards and questions, whatever came before.
+	var p1 := SeeSaw.new().setup(777)
+	var p2 := SeeSaw.new().setup(777)
+	p1.start_round(); p1.hide_cards()
+	while p1.phase == "ask": p1.answer(p1.question()["answer"])      # P1 clears Level 1
+	p2.start_round(); p2.hide_cards()
+	p2.answer((int(p2.question()["answer"]) + 1) % p2.question()["options"].size())   # P2 misses
+	p2.next_round(); p2.start_round()                                 # P2's 2nd try at Level 1
+	p1.next_round(); p1.start_round()                                 # P1's 1st try at Level 2
+	var p1b := SeeSaw.new().setup(777)
+	for k in 2:
+		p1b.start_round(); p1b.hide_cards()
+		p1b.answer((int(p1b.question()["answer"]) + 1) % p1b.question()["options"].size())
+		p1b.next_round()
+	p1b.start_round()                                                 # 3rd try at Level 1
+	check(str(p2.cards) != str(p1b.cards), "2nd and 3rd tries should differ")
+	var p2c := SeeSaw.new().setup(777)
+	p2c.start_round(); p2c.hide_cards()
+	p2c.answer((int(p2c.question()["answer"]) + 1) % p2c.question()["options"].size())
+	p2c.next_round(); p2c.start_round()
+	check(str(p2.cards) == str(p2c.cards) and str(p2.questions) == str(p2c.questions), "same try, same cards")
+
+	# Replay rebuilds any game exactly from its moves (with counterweight purchases).
+	var replays := 0
+	for s2 in 300:
+		var live := SeeSaw.new().setup(5000 + s2)
+		var guard := 0
+		while guard < 400:
+			guard += 1
+			if live.phase == "over":
+				if live.can_restore() and randf() < 0.7: live.restore_counterweight()
+				else: break
+			if live.phase == "between": live.next_round()
+			if live.phase == "ready":
+				if live.can_restore() and randf() < 0.3: live.restore_counterweight()
+				live.start_round(); live.hide_cards()
+			var q2 := live.question()
+			live.answer(q2["answer"] if randf() < 0.85 else randi_range(0, q2["options"].size() - 1))
+		var again := SeeSaw.replay(5000 + s2, JSON.parse_string(JSON.stringify(live.moves)))
+		if again == null:
+			check(false, "replay %d rejected" % s2)
+			continue
+		check(again.points == live.points and again.level == live.level and again.lives == live.lives and again.phase == live.phase, "replay %d differs" % s2)
+		replays += 1
+	check(SeeSaw.replay(1, [0]) == null, "answer before cards rejected")
+	check(SeeSaw.replay(1, ["S", 9]) == null, "bad answer index rejected")
+	check(SeeSaw.replay(1, ["R"]) == null, "buying at full weights rejected")
+	check(SeeSaw.replay(1, ["S", "S"]) == null, "dealing twice rejected")
+	print("replays matched: %d" % replays)
 
 	print("SIM %s (%d problems)" % ["OK" if fails == 0 else "FAILED", fails])
 	quit(0 if fails == 0 else 1)

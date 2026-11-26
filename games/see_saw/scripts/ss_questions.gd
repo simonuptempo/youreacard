@@ -36,7 +36,7 @@ static func questions_for_level(level: int) -> int:
 
 
 ## Questions for one round. Never asks the same kind twice in a round.
-static func make_round(cards: Array, level: int, rng: RandomNumberGenerator, count := -1) -> Array:
+static func make_round(cards: Array, level: int, rng: SSRng, count := -1) -> Array:
 	if count < 0:
 		count = questions_for_level(level)
 	var out: Array = []
@@ -59,7 +59,7 @@ static func make_round(cards: Array, level: int, rng: RandomNumberGenerator, cou
 	return out
 
 
-static func _pick_kind(cards: Array, level: int, rng: RandomNumberGenerator, used: Dictionary) -> String:
+static func _pick_kind(cards: Array, level: int, rng: SSRng, used: Dictionary) -> String:
 	var n := cards.size()
 	var pool: Array = []
 	var total := 0
@@ -82,7 +82,7 @@ static func _pick_kind(cards: Array, level: int, rng: RandomNumberGenerator, use
 	return pool[-1][0]
 
 
-static func make(kind: String, cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func make(kind: String, cards: Array, rng: SSRng) -> Dictionary:
 	var q: Dictionary
 	match kind:
 		"nth_card": q = _nth_card(cards, rng)
@@ -195,7 +195,7 @@ static func _which(cards: Array, pos: int) -> String:
 	return "the card" if cards.size() == 1 else "the %s card" % SSCards.ordinal(pos + 1)
 
 
-static func _nth_card(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _nth_card(cards: Array, rng: SSRng) -> Dictionary:
 	var pos := rng.randi_range(0, cards.size() - 1)
 	var t: Dictionary = cards[pos]
 	var opts: Array = [t]
@@ -208,14 +208,14 @@ static func _nth_card(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
 	return _q(text, "card", opts, 0, {"pos": pos})
 
 
-static func _nth_suit(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _nth_suit(cards: Array, rng: SSRng) -> Dictionary:
 	var pos := rng.randi_range(0, cards.size() - 1)
 	var opts: Array = SSCards.SUITS.duplicate()
 	var labels: Array = opts.map(func(s): return SSCards.SUIT_NAMES[s])
 	return _q("What suit was %s?" % _which(cards, pos), "suit", opts, opts.find(cards[pos]["suit"]), {"pos": pos}, labels)
 
 
-static func _nth_rank(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _nth_rank(cards: Array, rng: SSRng) -> Dictionary:
 	var pos := rng.randi_range(0, cards.size() - 1)
 	var r: int = cards[pos]["rank"]
 	var opts: Array = [r]
@@ -232,13 +232,13 @@ static func _nth_rank(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
 	return _q(text, "rank", opts, 0, {"pos": pos}, labels)
 
 
-static func _nth_color(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _nth_color(cards: Array, rng: SSRng) -> Dictionary:
 	var pos := rng.randi_range(0, cards.size() - 1)
 	var opts: Array = ["red", "black"]
 	return _q("What color was %s?" % _which(cards, pos), "color", opts, opts.find(_color(cards[pos])), {"pos": pos}, ["Red", "Black"])
 
 
-static func _yes_no(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _yes_no(cards: Array, rng: SSRng) -> Dictionary:
 	var want := rng.randf() < 0.5
 	var props: Array = [{"type": "color", "v": "red"}, {"type": "color", "v": "black"}, {"type": "rank", "v": 14}]
 	for s in SSCards.SUITS:
@@ -258,7 +258,7 @@ static func _yes_no(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
 	return q
 
 
-static func _character(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _character(cards: Array, rng: SSRng) -> Dictionary:
 	var faces := _face_positions(cards)
 	if faces.is_empty():
 		return {}
@@ -284,7 +284,7 @@ static func _character(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
 	return q
 
 
-static func _which_shown(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _which_shown(cards: Array, rng: SSRng) -> Dictionary:
 	var t: Dictionary = cards[rng.randi_range(0, cards.size() - 1)]
 	var opts: Array = [t]
 	_fill_unseen(opts, cards, 4, rng)
@@ -293,7 +293,7 @@ static func _which_shown(cards: Array, rng: RandomNumberGenerator) -> Dictionary
 	return _q("Which of these cards did you see?", "card", opts, 0, {})
 
 
-static func _not_shown(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _not_shown(cards: Array, rng: SSRng) -> Dictionary:
 	var shown := cards.duplicate()
 	_shuffle(shown, rng)
 	var opts: Array = []
@@ -305,7 +305,7 @@ static func _not_shown(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
 	return _q("Which card was NOT shown?", "card", opts, 0, {})
 
 
-static func _extreme(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _extreme(cards: Array, rng: SSRng) -> Dictionary:
 	var ranks: Array = cards.map(func(c): return int(c["rank"]))
 	var high := rng.randf() < 0.6
 	var r: int = ranks.max() if high else ranks.min()
@@ -336,7 +336,7 @@ static func _extreme(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
 	return _q(text, "rank", opts, 0, {"high": high}, labels)
 
 
-static func _where(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _where(cards: Array, rng: SSRng) -> Dictionary:
 	var pos := rng.randi_range(0, cards.size() - 1)
 	var t: Dictionary = cards[pos]
 	var opts: Array = [pos]
@@ -353,7 +353,7 @@ static func _where(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
 	return q
 
 
-static func _count(cards: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _count(cards: Array, rng: SSRng) -> Dictionary:
 	var props: Array = [{"type": "color", "v": "red"}, {"type": "color", "v": "black"}]
 	for s in SSCards.SUITS:
 		props.append({"type": "suit", "v": s})
@@ -400,7 +400,7 @@ static func _face_positions(cards: Array) -> Array:
 
 
 ## Near misses for a card: same rank other suit, or same suit a rank or two away.
-static func _near(t: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+static func _near(t: Dictionary, rng: SSRng) -> Dictionary:
 	if rng.randf() < 0.5:
 		var s: String = SSCards.SUITS[rng.randi_range(0, 3)]
 		return SSCards.make(t["rank"], s)
@@ -409,7 +409,7 @@ static func _near(t: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 
 
 ## Add near-miss cards (not already in opts or exclude) until opts has n cards.
-static func _fill_near(opts: Array, t: Dictionary, n: int, exclude: Array, rng: RandomNumberGenerator) -> void:
+static func _fill_near(opts: Array, t: Dictionary, n: int, exclude: Array, rng: SSRng) -> void:
 	var tries := 0
 	while opts.size() < n and tries < 200:
 		tries += 1
@@ -419,7 +419,7 @@ static func _fill_near(opts: Array, t: Dictionary, n: int, exclude: Array, rng: 
 
 
 ## Add cards that were NOT shown (near misses of shown ones) until opts has n cards.
-static func _fill_unseen(opts: Array, cards: Array, n: int, rng: RandomNumberGenerator) -> void:
+static func _fill_unseen(opts: Array, cards: Array, n: int, rng: SSRng) -> void:
 	var tries := 0
 	while opts.size() < n and tries < 300:
 		tries += 1
@@ -429,7 +429,7 @@ static func _fill_unseen(opts: Array, cards: Array, n: int, rng: RandomNumberGen
 			opts.append(c)
 
 
-static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
+static func _shuffle(a: Array, rng: SSRng) -> void:
 	for i in range(a.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var tmp = a[i]
@@ -438,7 +438,7 @@ static func _shuffle(a: Array, rng: RandomNumberGenerator) -> void:
 
 
 ## Shuffle the options (unless their order means something) and keep `answer` pointing right.
-static func _shuffle_options(q: Dictionary, rng: RandomNumberGenerator) -> void:
+static func _shuffle_options(q: Dictionary, rng: SSRng) -> void:
 	if q.get("keep_order", false):
 		return
 	var idx: Array = range(q["options"].size())
