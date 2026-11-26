@@ -4,7 +4,7 @@ extends SSCardView
 ## each, personalized in My Cards), with Dire Straights' own card back.
 
 func _draw_back(r: Rect2, rad: int) -> void:
-	draw_style_box(UI.box(Color("#3b2a52"), rad, GOLD, 3), r)
+	draw_style_box(UI.box(Color("#3b2a52"), rad, Color("#7e6aa8"), 3), r)   # quiet edge: a glow means "tap here"
 	CardGameEmblem.draw_mark(self, Rect2(r.size.x * 0.06, r.size.y * 0.26, r.size.x * 0.88, r.size.y * 0.48), "dire_straights")
 
 

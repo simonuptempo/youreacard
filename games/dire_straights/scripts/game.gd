@@ -113,6 +113,17 @@ func _build() -> void:
 	_layer.add_child(UI.label("YOUR HAND", Vector2(24, 612), Vector2(300, 28), 18, UI.MUTED))
 	var tip := UI.label("Straights in red · sets in gold", Vector2(300, 612), Vector2(396, 28), 18, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
 	_layer.add_child(tip)
+	var frame := Panel.new()
+	frame.name = "HandFrame"
+	frame.position = Vector2(14, HAND_Y - 8)
+	frame.size = Vector2(692, 186)
+	frame.add_theme_stylebox_override("panel", UI.box(Color(UI.ACCENT, 0.06), 16, UI.ACCENT, 3))
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.visible = false
+	_layer.add_child(frame)
+	var pulse := frame.create_tween().set_loops()
+	pulse.tween_property(frame, "modulate:a", 0.45, 0.6).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(frame, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
 	_hand = Control.new()
 	_hand.name = "Hand"
 	_hand.position = Vector2(0, 0)
@@ -129,6 +140,7 @@ func _build() -> void:
 	_main.add_theme_color_override("font_disabled_color", UI.MUTED)
 	_main.add_theme_stylebox_override("disabled", UI.box(Color("#2a2342"), 18))
 	_main.pressed.connect(_confirm)
+	_main.visible = false     # no bottom button: what to tap next glows instead
 	_layer.add_child(_main)
 
 
@@ -155,9 +167,26 @@ func _refresh() -> void:
 	var my_take := _my_turn() and g.step == "take"
 	pile.glow = my_take
 	up.glow = my_take and not top.is_empty()
+	for v in [pile, up]:
+		_pulse(v, my_take)
+	(_layer.get_node("HandFrame") as Control).visible = _my_turn() and g.step in ["pass", "discard", "final"]
 	(_layer.get_node("PileLabel") as Label).text = "Face-down pile (%d)" % g.stock.size()
 	_sync_prompt()
 	_sync_hand()
+
+
+## A gentle pulse on what to tap next.
+func _pulse(c: Control, on: bool) -> void:
+	var t: Tween = c.get_meta("pulse") if c.has_meta("pulse") else null
+	if on and (t == null or not t.is_valid()):
+		t = c.create_tween().set_loops()
+		t.tween_property(c, "modulate", Color(1.12, 1.12, 1.12), 0.6).set_trans(Tween.TRANS_SINE)
+		t.tween_property(c, "modulate", Color.WHITE, 0.6).set_trans(Tween.TRANS_SINE)
+		c.set_meta("pulse", t)
+	elif not on and t != null:
+		t.kill()
+		c.remove_meta("pulse")
+		c.modulate = Color.WHITE
 
 
 func _my_turn() -> bool:
