@@ -241,14 +241,63 @@ func _build_question() -> void:
 		q["labels"] = q["options"].map(func(rank): return Profile.face_name(SSCards.CHARACTERS[rank]["role"]))
 	var text: String = q["text"]
 	if g.bonus_active:
-		_txt("MEMORY BONUS · LEVEL %d'S CARDS" % g.bonus_level, Vector2(20, 510), Vector2(680, 40), 26, BONUS, 900)
+		_txt("MEMORY BONUS · LEVEL %d'S CARDS" % g.bonus_level, Vector2(20, 506), Vector2(680, 38), 26, BONUS, 900)
 		text = "On Level %d, %s" % [g.bonus_level, text.left(1).to_lower() + text.substr(1)]
 	else:
-		_txt("Question %d of %d" % [g.q_index + 1, g.questions.size()], Vector2(20, 512), Vector2(680, 40), 24, UI.MUTED, 700)
-	_txt(text, Vector2(30, 552), Vector2(660, 96 if q.has("high") else 110), 38 if text.length() < 34 else 34, UI.TEXT, 900)
-	if q.has("high"):
-		_txt("Ace is highest", Vector2(30, 652), Vector2(660, 30), 22, UI.MUTED, 700)
+		var count := "Question %d of %d" % [g.q_index + 1, g.questions.size()]
+		if q.has("high"):
+			count += " · Ace is highest"
+		_txt(count, Vector2(20, 504), Vector2(680, 38), 24, UI.MUTED, 700)
+	var fit := _fit_question(text)
+	_txt(fit[0], Vector2(20, 536), Vector2(680, 136), fit[1], UI.TEXT, 900)
 	_build_options(q)
+
+
+## The question as big as it can be (easy to read on a small phone): one line at 42 or
+## more if it fits, otherwise two even lines ("How many Diamonds / were there?").
+## Returns [text to show, font size].
+func _fit_question(text: String) -> Array:
+	var probe := Label.new()
+	probe.visible = false
+	probe.add_theme_font_override("font", UI.font(900))
+	add_child(probe)
+	var fits := func(t: String, fs: int) -> bool:
+		probe.add_theme_font_size_override("font_size", fs)
+		for line in t.split("\n"):
+			probe.text = line
+			if probe.get_minimum_size().x > 660:
+				return false
+		return true
+	var out := [text, 34]
+	var done := false
+	for fs in [56, 52, 48, 44, 42]:
+		if fits.call(text, fs):
+			out = [text, fs]
+			done = true
+			break
+	if not done:
+		# Break at the space nearest the middle, so both lines are about the same length.
+		var words := text.split(" ")
+		var best := text
+		var best_gap := 1 << 30
+		for i in range(1, words.size()):
+			var a := " ".join(words.slice(0, i))
+			var b := " ".join(words.slice(i))
+			var gap := absi(a.length() - b.length())
+			if gap < best_gap:
+				best_gap = gap
+				best = a + "\n" + b
+		out = [best, 34]
+		for fs in [44, 42, 40, 38, 36]:
+			if fits.call(best, fs):
+				out = [best, fs]
+				break
+	probe.queue_free()
+	return out
+
+
+func _question_size(text: String) -> int:
+	return int(_fit_question(text)[1])
 
 
 func _build_options(q: Dictionary) -> void:
