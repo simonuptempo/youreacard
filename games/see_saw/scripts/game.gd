@@ -3,6 +3,7 @@ extends Control
 
 const GREEN := Color("#3fb56b")
 const WRONG := Color("#e0525d")
+const BONUS := Color("#b58cff")                # memory bonus: its own color, never Level gold
 const DARK := Color("#2f3866")
 const SHOW_RECT := Rect2(24, 196, 672, 880)    # cards while you look at them
 const ASK_RECT := Rect2(24, 196, 672, 300)     # the same cards, face down, while you answer
@@ -102,7 +103,9 @@ func _saved() -> void:
 ## Online: open the run wherever its saved moves left it.
 func _resume() -> void:
 	match g.phase:
-		"ask": _build_question()
+		"ask":
+			if g.bonus_active: _bonus_intro()
+			else: _build_question()
 		"between": _advance()
 		"over": _game_over()
 		_: _build_ready()
@@ -120,8 +123,11 @@ func _process(delta: float) -> void:
 
 
 func _sync_top() -> void:
-	_level_lbl.text = "Memory bonus" if g.bonus_active else "Level %d" % g.level
+	# Still the bonus while its answer is on screen.
+	var bonus: bool = g.bonus_active or (g.phase == "between" and g.last_result.get("bonus", false))
+	_level_lbl.text = "Memory bonus" if bonus else "Level %d" % g.level
 	_level_lbl.add_theme_font_size_override("font_size", 32)
+	_level_lbl.add_theme_color_override("font_color", BONUS if bonus else UI.ACCENT)
 	_score_lbl.text = "%d points · Streak %d" % [g.points, g.streak]
 	if SSPlay.mode == "pass":
 		_score_lbl.text = "%s · %d points" % [SSPlay.names[_turn], g.points]
@@ -223,13 +229,23 @@ func _build_question() -> void:
 	_answer_locked = false
 	_new_layer()
 	_sync_top()
+	if g.bonus_active:
+		# A purple frame: these are an earlier level's cards, not this level's.
+		var frame := UI.panel(Vector2(14, 188), Vector2(692, 316), Color(BONUS, 0.16), 18)
+		frame.add_theme_stylebox_override("panel", UI.box(Color(BONUS, 0.16), 18, BONUS, 3))
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_layer.add_child(frame)
 	_lay_out(g.cards, ASK_RECT, true, true)
 	var q := g.question()
 	if q["style"] == "character":
 		q["labels"] = q["options"].map(func(rank): return Profile.face_name(SSCards.CHARACTERS[rank]["role"]))
-	var count := "Remember Level %d? +50 · No weight at risk" % g.bonus_level if g.bonus_active else "Question %d of %d" % [g.q_index + 1, g.questions.size()]
-	_txt(count, Vector2(20, 512), Vector2(680, 40), 24, UI.MUTED, 700)
-	_txt(q["text"], Vector2(30, 552), Vector2(660, 96 if q.has("high") else 110), 38, UI.TEXT, 900)
+	var text: String = q["text"]
+	if g.bonus_active:
+		_txt("MEMORY BONUS · LEVEL %d'S CARDS" % g.bonus_level, Vector2(20, 510), Vector2(680, 40), 26, BONUS, 900)
+		text = "On Level %d, %s" % [g.bonus_level, text.left(1).to_lower() + text.substr(1)]
+	else:
+		_txt("Question %d of %d" % [g.q_index + 1, g.questions.size()], Vector2(20, 512), Vector2(680, 40), 24, UI.MUTED, 700)
+	_txt(text, Vector2(30, 552), Vector2(660, 96 if q.has("high") else 110), 38 if text.length() < 34 else 34, UI.TEXT, 900)
 	if q.has("high"):
 		_txt("Ace is highest", Vector2(30, 652), Vector2(660, 30), 22, UI.MUTED, 700)
 	_build_options(q)
@@ -368,6 +384,34 @@ func _pick(i: int) -> void:
 		b.pressed.connect(_advance)
 
 
+## Before a memory bonus: get your head back to the earlier level, so the question isn't
+## answered on reflex about the cards you just saw.
+func _bonus_intro() -> void:
+	_new_layer()
+	_sync_top()
+	var bg := ColorRect.new()
+	bg.color = Color("#241c3d")
+	bg.position = Vector2(0, 140)
+	bg.size = Vector2(720, 1140)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(bg)
+	_txt("Memory bonus!", Vector2(20, 170), Vector2(680, 70), 54, BONUS, 900)
+	_txt("Think back to", Vector2(20, 250), Vector2(680, 50), 32, UI.TEXT, 700)
+	_txt("Level %d" % g.bonus_level, Vector2(20, 300), Vector2(680, 100), 84, BONUS, 900)
+	var n: int = g.cards.size()
+	_txt("Not the cards you just saw: the %d card%s from Level %d." % [n, "" if n == 1 else "s", g.bonus_level], Vector2(60, 410), Vector2(600, 80), 26, UI.TEXT, 700)
+	var frame := UI.panel(Vector2(60, 510), Vector2(600, 330), Color(BONUS, 0.16), 18)
+	frame.add_theme_stylebox_override("panel", UI.box(Color(BONUS, 0.16), 18, BONUS, 3))
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(frame)
+	_lay_out(g.cards, Rect2(76, 526, 568, 298), true, true)
+	_txt("One question · +50 if you're right · no weight at risk", Vector2(40, 870), Vector2(640, 44), 24, UI.MUTED, 700)
+	var go := _btn("I remember, ask me!", Vector2(110, 960), Vector2(500, 110), BONUS, 34)
+	go.name = "BonusGo"
+	go.add_theme_color_override("font_color", Color("#1b2038"))
+	go.pressed.connect(_build_question)
+
+
 ## Clearing Level 5, 8, or 10 and beyond: Lou's counterweight lands on your side of the seesaw.
 func _show_counterweight(earned: int) -> void:
 	var o := Control.new()
@@ -412,7 +456,7 @@ func _advance() -> void:
 	elif g.phase == "between":
 		var bonus_next := g.bonus_pending
 		g.next_round()
-		if g.bonus_active: _build_question()
+		if g.bonus_active: _bonus_intro()
 		elif SSPlay.mode == "pass" and not bonus_next: _end_turn()
 		else: _build_ready()
 
