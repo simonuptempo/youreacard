@@ -44,7 +44,7 @@ func _process(_d: float) -> bool:
 		"ready":
 			_target = [4, 7, 2][_games]
 			game._go()
-			check(game._views.size() == g.level, "shown %d cards at level %d" % [game._views.size(), g.level])
+			check(game._views.size() == g.cards_for_level(g.level), "shown %d cards at level %d" % [game._views.size(), g.level])
 			for v in game._views:
 				check(not v.face_down, "card face down while showing")
 				check(v.position.x >= 0 and v.position.x + v.size.x <= 720 and v.position.y + v.size.y <= 1140, "card off screen at level %d" % g.level)
@@ -61,7 +61,8 @@ func _process(_d: float) -> bool:
 			var bonus := g.bonus_active
 			game._pick(pick)
 			if pick != right and not bonus:
-				check(g.lives == lives - 1, "life not lost")
+				var free: bool = g.last_result.get("free_miss", false)
+				check(g.lives == (lives if free else lives - 1), "life not lost (free miss: %s)" % free)
 				check(game._hearts.lives == g.lives, "hearts not updated")
 			else:
 				# skip the little "Right!" pause

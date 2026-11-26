@@ -2,16 +2,31 @@ class_name SeeSaw
 extends RefCounted
 ## The rules engine for See Saw. No UI in here, so tests can play whole games.
 ##
-## Level N shows N cards for 3N seconds, then asks a few questions about them.
-## Answer them all right and you move up a level. A wrong answer costs a life
-## and you try the same level again with new cards. Lose all your lives and the
-## game is over. Your score is accumulated points minus counterweight purchases.
+## Levels come in pairs: a new number of cards with plenty of time, then the same
+## number with less time (see LEVELS). Answer every question right to move up.
+## The first miss on a level is free: new cards, same level. Every later miss on
+## that level costs a life. Lose all your lives and the game is over. Your score
+## is accumulated points minus counterweight purchases.
 ##
 ## Phases: "ready" (about to show a level), "show" (cards face up),
 ## "ask" (answering), "between" (round finished, see last_result), "over".
 
 const START_LIVES := 3
-const COUNTERWEIGHT_FROM := 4   # clearing this level (and every one after) earns a counterweight
+## [cards, seconds, questions] for Levels 1-12. Later levels: see level_spec().
+const LEVELS := [
+	[1, 2, 1], [1, 2, 2],
+	[2, 6, 1], [2, 6, 2],
+	[3, 10, 2], [3, 8, 2],
+	[4, 15, 2], [4, 12, 2],
+	[5, 18, 3], [5, 15, 3],
+	[6, 25, 3], [6, 20, 3],
+]
+const MAX_CARDS := 10
+## Clearing Level 5, Level 8, and Level 10 and every one after earns Lou's counterweight.
+const COUNTERWEIGHT_LEVELS := [5, 8]
+const COUNTERWEIGHT_FROM := 10
+## After clearing Level 6, 8, 10…, a bonus question about the level just before it.
+const BONUS_FROM := 6
 
 var points := 0
 var streak := 0
@@ -30,6 +45,7 @@ var cards: Array = []          # the cards shown this round, in order
 var questions: Array = []
 var q_index := 0
 var rounds_played := 0
+var missed_this_level := false   # the first miss on a level is free
 ## After a round: {"cleared": bool, "question": q, "picked": int} (picked = -1 if cleared)
 var last_result := {}
 
@@ -43,6 +59,7 @@ func setup(seed_value: int, start_level := 1) -> SeeSaw:
 	bonus_pending = false
 	bonus_active = false
 	rounds_played = 0
+	missed_this_level = false
 	rng.seed = seed_value
 	level = start_level
 	lives = START_LIVES
@@ -50,12 +67,34 @@ func setup(seed_value: int, start_level := 1) -> SeeSaw:
 	return self
 
 
+## [cards, seconds, questions] for a level. After Level 12 the pairs go on:
+## 7 cards (30s, then 25s), 8 cards (35s, 30s)… up to 10 cards; after that the
+## clock shrinks by 2 seconds a level, down to 25 seconds.
+static func level_spec(lv: int) -> Array:
+	if lv <= LEVELS.size():
+		return LEVELS[maxi(lv, 1) - 1]
+	var n := 7 + (lv - 13) / 2
+	if n <= MAX_CARDS:
+		var first := 5 * n - 5
+		return [n, first if (lv - 13) % 2 == 0 else first - 5, 3]
+	var last_lv := 13 + (MAX_CARDS - 7) * 2 + 1   # second level with 10 cards
+	return [MAX_CARDS, maxi(25, (5 * MAX_CARDS - 10) - 2 * (lv - last_lv)), 3]
+
+
+static func questions_for(lv: int) -> int:
+	return int(level_spec(lv)[2])
+
+
+static func earns_counterweight(lv: int) -> bool:
+	return lv in COUNTERWEIGHT_LEVELS or lv >= COUNTERWEIGHT_FROM
+
+
 func cards_for_level(lv: int) -> int:
-	return mini(lv, 52)
+	return int(level_spec(lv)[0])
 
 
 func show_seconds() -> float:
-	return 3.0 * cards_for_level(level)
+	return float(level_spec(level)[1])
 
 
 ## Deal this level's cards face up.
@@ -64,7 +103,7 @@ func start_round() -> void:
 	var deck := SSCards.build_deck()
 	SSQuestions._shuffle(deck, rng)
 	cards = deck.slice(0, cards_for_level(level))
-	questions = SSQuestions.make_round(cards, level, rng)
+	questions = SSQuestions.make_round(cards, level, rng, questions_for(level))
 	q_index = 0
 	last_result = {}
 	rounds_played += 1
@@ -113,19 +152,29 @@ func answer(i: int) -> Dictionary:
 			last_result = {"cleared": true, "question": q, "picked": -1}
 			earned += 50
 			history[level] = cards.duplicate(true)
-			# Level 4 and every level after it earns Lou's counterweight: an extra life.
-			if level >= COUNTERWEIGHT_FROM:
+			missed_this_level = false
+			# Lou's counterweight: an extra life.
+			if earns_counterweight(level):
 				lives += 1
 				res["counterweight"] = true
 				last_result["counterweight"] = true
-			bonus_pending = level >= 4 and level % 2 == 0 and history.has(level - 2)
-			if bonus_pending: bonus_level = level - 2
+			bonus_pending = level >= BONUS_FROM and level % 2 == 0 and history.has(level - 1)
+			if bonus_pending: bonus_level = level - 1
 			level += 1
 			phase = "between"
 	else:
-		lives -= 1
 		res["round_over"] = true
 		last_result = {"cleared": false, "question": q, "picked": i}
+		if not missed_this_level:
+			# The first miss on a level is free: new cards, same level, no life lost.
+			missed_this_level = true
+			res["free_miss"] = true
+			last_result["free_miss"] = true
+			phase = "between"
+			points += earned
+			res["points"] = earned
+			return res
+		lives -= 1
 		if lives <= 0:
 			res["game_over"] = true
 			phase = "over"

@@ -132,6 +132,8 @@ func _build_ready() -> void:
 	var tip := "Remember the card!" if n == 1 else "Remember every card, and where it was."
 	if g.rounds_played > 0 and not g.last_result.get("cleared", true):
 		tip = "New cards. You've got this."
+		if g.missed_this_level:
+			tip = "New cards. A miss here now costs a weight."
 	_txt(tip, Vector2(40, 930), Vector2(640, 50), 28, UI.TEXT, 700)
 	var go := _btn("Go!", Vector2(160, 1020), Vector2(400, 110), UI.ACCENT, 44)
 	go.pressed.connect(_go)
@@ -307,13 +309,16 @@ func _pick(i: int) -> void:
 			for v in _views:
 				if SSCards.same(v.card, q["card"]):
 					v.glow = true
-		_txt("Not quite. " + SSQuestions.reveal(q), Vector2(20, 1132), Vector2(680, 50), 28, WRONG, 800)
+		var free: bool = res.get("free_miss", false)
+		_txt("Not quite. " + SSQuestions.reveal(q), Vector2(20, 1084 if free else 1132), Vector2(680, 50), 28, WRONG, 800)
+		if free:
+			_txt("Free miss: no weight lost this time.", Vector2(20, 1134), Vector2(680, 44), 26, UI.TEXT, 700)
 		var label := "You landed · Continue" if res["game_over"] else "Try Level %d again" % g.level
 		var b := _btn(label, Vector2(160, 1186), Vector2(400, 80), UI.ACCENT, 30)
 		b.pressed.connect(_advance)
 
 
-## Clearing level 4 and beyond: Lou's counterweight lands on your side of the seesaw.
+## Clearing Level 5, 8, or 10 and beyond: Lou's counterweight lands on your side of the seesaw.
 func _show_counterweight(earned: int) -> void:
 	var o := Control.new()
 	o.name = "Counterweight"

@@ -25,8 +25,8 @@ const CHARACTERS := {
 	13: {"name": "Dev", "title": "the King of the Hill", "role": "bouncer"},
 	14: {"name": "Amara", "title": "the Ace in the Hole", "role": "mastermind"},
 }
-## The 14th card: Lou's counterweight. You earn one for clearing level 4 and every
-## level after it, and it goes on your side of the seesaw as an extra life.
+## The 14th card: Lou's counterweight. You earn one for clearing Level 5, Level 8,
+## and Level 10 and every level after it, and it goes on your side of the seesaw as an extra life.
 const COUNTERWEIGHT := {"counterweight": true, "id": 99, "name": "Lou", "role": "boss"}
 
 

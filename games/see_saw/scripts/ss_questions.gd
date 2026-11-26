@@ -28,7 +28,7 @@ const KINDS := {
 
 
 static func questions_for_level(level: int) -> int:
-	return 2 if level <= 2 else 3
+	return SeeSaw.questions_for(level)
 
 
 ## Questions for one round. Never asks the same kind twice in a round.

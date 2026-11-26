@@ -50,14 +50,37 @@ func _init() -> void:
 			g.answer(g.question()["answer"])
 			g.next_round()
 		g.start_round()
-		check(g.cards.size() == g.level, "card count")
+		check(g.cards.size() == g.cards_for_level(g.level), "card count")
 		check(g.questions.size() == SSQuestions.questions_for_level(g.level), "question count at level %d" % g.level)
 		g.hide_cards()
 		while g.phase == "ask":
 			g.answer(g.question()["answer"])
 		g.next_round()
-	# Levels 4..20 each earn Lou's counterweight (+1 life).
-	check(g.lives == 3 + (20 - SeeSaw.COUNTERWEIGHT_FROM + 1), "perfect player lost a life (or missed a counterweight)")
+	# Levels 5, 8 and 10..20 each earn Lou's counterweight (+1 life).
+	check(g.lives == 3 + 2 + (20 - SeeSaw.COUNTERWEIGHT_FROM + 1), "perfect player lost a life (or missed a counterweight)")
+
+	# The level table.
+	var want := {1: [1, 2, 1], 2: [1, 2, 2], 3: [2, 6, 1], 4: [2, 6, 2], 5: [3, 10, 2], 6: [3, 8, 2], 7: [4, 15, 2], 8: [4, 12, 2], 9: [5, 18, 3], 10: [5, 15, 3], 11: [6, 25, 3], 12: [6, 20, 3], 13: [7, 30, 3], 14: [7, 25, 3], 19: [10, 45, 3], 20: [10, 40, 3], 21: [10, 38, 3], 40: [10, 25, 3]}
+	for lv in want:
+		check(SeeSaw.level_spec(lv) == want[lv], "level %d spec %s" % [lv, SeeSaw.level_spec(lv)])
+	var cw := []
+	for lv in range(1, 15):
+		if SeeSaw.earns_counterweight(lv): cw.append(lv)
+	check(cw == [5, 8, 10, 11, 12, 13, 14], "counterweight levels %s" % [cw])
+
+	# First miss on a level is free; the second costs a life; clearing resets it.
+	var f := SeeSaw.new().setup(3)
+	for attempt in 3:
+		f.start_round(); f.hide_cards()
+		var res := f.answer((int(f.question()["answer"]) + 1) % f.question()["options"].size())
+		check(res.get("free_miss", false) == (attempt == 0), "free miss on attempt %d" % attempt)
+		f.next_round()
+	check(f.lives == 1 and f.level == 1, "two paid misses after the free one: lives %d" % f.lives)
+	f.start_round(); f.hide_cards()
+	while f.phase == "ask": f.answer(f.question()["answer"])
+	f.next_round()
+	check(f.level == 2 and not f.missed_this_level, "clearing resets the free miss")
+	print("free miss OK")
 	print("perfect player reached level %d with %d lives" % [g.level, g.lives])
 
 	# Random player: game always ends, lives never negative.
@@ -70,8 +93,9 @@ func _init() -> void:
 			if r.phase in ["ready", "between"]:
 				if r.phase == "between":
 					r.next_round()
-				r.start_round()
-				r.hide_cards()
+				if r.phase == "ready":
+					r.start_round()
+					r.hide_cards()
 			var q := r.question()
 			r.answer(r.rng.randi_range(0, q["options"].size() - 1))
 		check(r.phase == "over" and r.lives == 0, "random game %d didn't end" % s)

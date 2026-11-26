@@ -3,21 +3,22 @@ extends Control
 
 const RULES := """[b]Look. Remember. Answer.[/b]
 
- • [b]Level 1[/b] shows 1 card for 3 seconds. [b]Level 2[/b] shows 2 cards for 6 seconds. [b]Level 3[/b]: 3 cards, 9 seconds. And so on.
+ • [b]Levels 1-2[/b]: 1 card for 2 seconds. [b]Levels 3-4[/b]: 2 cards for 6 seconds. [b]Levels 5-6[/b]: 3 cards (10 seconds, then 8). Every two levels add a card, and the second level of each pair gives you less time.
  • Then the cards flip face down and you answer a few quick questions: What was the 2nd card? What suit was it? Was there a red card? Which card was NOT shown? Who was on the 3rd card?
  • Cards are numbered in reading order: left to right, top row first.
 
 [b]POINTS[/b]
  • Each correct answer: 10 × your level. Clear a level: +50.
  • Every 5 consecutive correct answers: +100. A miss resets the streak, but never removes earned points.
- • After clearing Levels 4, 6, 8…: a bonus question about the successful attempt two levels earlier. Correct: +50. No counterweight lost for a miss. Bonus answers count toward your streak.
+ • After clearing Levels 6, 8, 10…: a bonus question about the cards from the level just before. Correct: +50. No counterweight lost for a miss. Bonus answers count toward your streak.
 
 [b]STAY IN THE AIR[/b]
- • Three counterweights keep your seesaw seat up. Each regular miss removes one and lowers you.
- • Answer every question correctly to advance; a miss gives you new cards at the same level.
+ • Three counterweights keep your seesaw seat up.
+ • Answer every question correctly to advance. A miss shows you the cards and the right answer, then gives you new cards at the same level.
+ • Your first miss on a level is free. After that, each miss on that level removes a counterweight and lowers you.
  • At zero counterweights, you land. Spend 250 points to restore one and keep playing, or finish your run.
  • You can also restore a counterweight between levels, up to three. Spending subtracts from your score.
- • [b]Lou's counterweight:[/b] clear Level 4, and every level after it, to earn an extra counterweight (an extra life).
+ • [b]Lou's counterweight:[/b] clear Level 5, Level 8, and Level 10 and every level after it, to earn an extra counterweight (an extra life).
 
 [b]You're a Card[/b]
 Every card from 2 to Ace has a character on it, and Lou is on the counterweight. Put yourself, your friends or your pets on any of them. Tap a preview card or My Cards, then take a photo or upload one and cartoonify it. Your faces and names appear in the game and its memory questions. These cards are shared with your other games."""
@@ -111,12 +112,12 @@ func show_rules() -> Control:
 	list.add_theme_constant_override("separation", 16)
 	scroll.add_child(list)
 	var sections := [
-		["play", "1 · TAKE A GOOD LOOK", "[b]Level 1:[/b] 1 card · 3 seconds\n[b]Level 2:[/b] 2 cards · 6 seconds\n[b]Level 3:[/b] 3 cards · 9 seconds.\nYou get [b]3 seconds per card[/b].", "#ffce3a"],
+		["play", "1 · TAKE A GOOD LOOK", "[b]Levels 1-2:[/b] 1 card · 2 seconds\n[b]Levels 3-4:[/b] 2 cards · 6 seconds\n[b]Levels 5-6:[/b] 3 cards · 10, then 8 seconds\nEvery two levels add [b]one more card[/b].", "#ffce3a"],
 		["reference", "2 · REMEMBER & ANSWER", "Cards turn face down. Answer questions about their [b]ranks, suits, order and faces[/b].\nGet every question right to advance.", "#7cdbca"],
 		["check", "MAKE EVERY ANSWER COUNT", "[b]Correct answer[/b]  ·  10 × your level\n[b]Level cleared[/b]  ·  +50 points\n[b]5 correct in a row[/b]  ·  +100 points", "#ffce3a"],
-		["replay", "A BLAST FROM TWO LEVELS BACK", "After Levels [b]4, 6, 8…[/b], try a bonus question about the level two earlier.\n[b]+50 if correct.[/b] Miss? No counterweight lost.", "#ffb399"],
-		["replay", "KEEP YOUR SEAT IN THE AIR", "Start with [b]3 counterweights[/b]. Each regular miss removes one: you sink and retry the level.\nLanded? Finish, or spend [b]250 points[/b] to restore one and keep going.", "#7cdbca"],
-		["check", "LOU'S COUNTERWEIGHT", "Clear [b]Level 4[/b], and every level after it, to earn an extra counterweight: [b]one more life[/b].", "#ff9f43"],
+		["replay", "A BLAST FROM THE LAST LEVEL", "After Levels [b]6, 8, 10…[/b], try a bonus question about the level just before.\n[b]+50 if correct.[/b] Miss? No counterweight lost.", "#ffb399"],
+		["replay", "KEEP YOUR SEAT IN THE AIR", "Start with [b]3 counterweights[/b]. Your [b]first miss on a level is free[/b]. After that, each miss removes one: you sink and retry the level.\nLanded? Finish, or spend [b]250 points[/b] to restore one and keep going.", "#7cdbca"],
+		["check", "LOU'S COUNTERWEIGHT", "Clear [b]Level 5[/b], [b]Level 8[/b], and [b]Level 10[/b] and every level after it, to earn an extra counterweight: [b]one more life[/b].", "#ff9f43"],
 		["camera", "MAKE THE CARDS YOURS", "Open [b]My Cards[/b] or tap a face on the menu. Every card from [b]2 to Ace[/b] has a character, and [b]Lou[/b] is the counterweight. Put yourself, friends or pets on any of them.\nYour faces and names become part of the questions!", "#ffce3a"]
 	]
 	for section in sections:
@@ -141,7 +142,7 @@ func show_rules() -> Control:
 		column.add_child(heading)
 		column.add_child(_rules_text(section[2]))
 		list.add_child(panel)
-	var details := _rules_text("[b]A few handy details[/b]\n\nCards read left to right, top row first. Ace is highest.\n\nA miss resets your streak, but keeps earned points. Bonus answers count toward your streak too.\n\nBonus questions use the successful attempt two levels earlier.\n\nYou can buy a counterweight between levels, up to three. The 250 points come out of your score.\n\nYour personalized cards are shared across games.")
+	var details := _rules_text("[b]A few handy details[/b]\n\nCards read left to right, top row first. Ace is highest.\n\nA miss resets your streak, but keeps earned points. Bonus answers count toward your streak too.\n\nBonus questions use the cards from the level you cleared just before.\n\nYou can buy a counterweight between levels, up to three. The 250 points come out of your score.\n\nYour personalized cards are shared across games.")
 	details.visible = false
 	var more := UI.button("A few details +", Vector2.ZERO, Vector2(600, 68), Color("#394568"), 26)
 	more.custom_minimum_size = Vector2(600, 68)
