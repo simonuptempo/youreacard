@@ -9,7 +9,12 @@ const GAMES := [
 	# See Saw: playable; lives in games/see_saw/ and opens its own menu scene.
 	{"id": "see_saw", "name": "See Saw", "tag": "One quick look. What did you see?", "ready": true,
 		"scene": "res://games/see_saw/scenes/main.tscn"},
+	# Dire Straights: playable; lives in games/dire_straights/ and opens its own menu scene.
+	{"id": "dire_straights", "name": "Dire Straights", "tag": "Dodge straights. Pass your trouble left.", "ready": true,
+		"scene": "res://games/dire_straights/scenes/main.tscn"},
 ]
+const TILE_H := 140.0     # four games fit on the screen
+const TILE_GAP := 12.0
 
 
 func _ready() -> void:
@@ -80,14 +85,14 @@ func _ready() -> void:
 	pick.add_theme_font_override("font", UI.font(900))
 	add_child(pick)
 	for i in GAMES.size():
-		_tile(GAMES[i], Vector2(28, 654 + i * 196))
+		_tile(GAMES[i], Vector2(28, 650 + i * (TILE_H + TILE_GAP)))
 
 
 func _tile(game: Dictionary, pos: Vector2) -> void:
 	var ready: bool = game["ready"]
 	var b := Button.new()
 	b.position = pos
-	b.size = Vector2(664, 178)
+	b.size = Vector2(664, TILE_H)
 	var col := Color("#2b3358") if ready else Color("#232945")
 	b.add_theme_stylebox_override("normal", UI.box(col, 22, UI.ACCENT if ready else Color(0, 0, 0, 0), 3 if ready else 0))
 	b.add_theme_stylebox_override("hover", UI.box(col.lightened(0.08), 22, UI.ACCENT if ready else Color(0, 0, 0, 0), 3 if ready else 0))
@@ -105,14 +110,14 @@ func _tile(game: Dictionary, pos: Vector2) -> void:
 	add_child(b)
 	var art := GameArt.new()
 	art.kind = game["id"]
-	art.position = Vector2(18, 14)
-	art.size = Vector2(186, 150)
+	art.position = Vector2(14, 8)
+	art.size = Vector2(156, TILE_H - 16)
 	art.modulate.a = 1.0 if ready else 0.55
 	b.add_child(art)
-	var name := UI.label(game["name"], Vector2(222, 22), Vector2(430, 52), 36, UI.ACCENT if ready else UI.TEXT)
+	var name := UI.label(game["name"], Vector2(186, 10), Vector2(466, 48), 34, UI.ACCENT if ready else UI.TEXT)
 	name.add_theme_font_override("font", UI.font(900))
 	b.add_child(name)
-	var tag := UI.label(game["tag"], Vector2(222, 74), Vector2(420, 62), 21, UI.MUTED)
+	var tag := UI.label(game["tag"], Vector2(186, 56), Vector2(466, 32), 20, UI.MUTED)
 	tag.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	tag.add_theme_font_override("font", UI.font(600))
 	b.add_child(tag)
@@ -121,7 +126,7 @@ func _tile(game: Dictionary, pos: Vector2) -> void:
 		status = "Continue your game"
 	if ready and game["id"] == "war_and_piece" and WarSave.has_game():  # War and Piece: a game in progress
 		status = "Continue your game"
-	var st := UI.label(status + ("  ›" if ready else ""), Vector2(222, 132), Vector2(420, 34), 22, Color("#3cb97a") if ready else Color("#8890b0"))
+	var st := UI.label(status + ("  ›" if ready else ""), Vector2(186, 96), Vector2(466, 32), 21, Color("#3cb97a") if ready else Color("#8890b0"))
 	st.add_theme_font_override("font", UI.font(800))
 	b.add_child(st)
 
@@ -145,5 +150,5 @@ class GameArt extends Control:
 
 	func _draw() -> void:
 		# War and Piece and See Saw use their own emblems (the same marks as their menus and card backs).
-		if kind in ["war_and_piece", "see_saw"]:
+		if kind in ["war_and_piece", "see_saw", "dire_straights"]:
 			CardGameEmblem.draw_mark(self, Rect2(Vector2.ZERO, size), kind)

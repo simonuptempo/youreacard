@@ -172,12 +172,15 @@ func _icon_button(icon: String, text: String, pos: Vector2, w: float) -> Button:
 # ------------------------------------------------------------------ which card
 
 ## See Saw shows its own deck: 2 to Ace with a character on each, then Lou's
-## counterweight. Every other game shows the Gem Heist crew and bills.
+## counterweight. Dire Straights uses the same deck without the counterweight.
+## Every other game shows the Gem Heist crew and bills.
 func _see_saw() -> bool:
-	return Profile.voice_game == "see_saw"
+	return Profile.voice_game in ["see_saw", "dire_straights"]
 
 
 func _slots() -> Array:
+	if Profile.voice_game == "dire_straights":
+		return SSCards.slot_order().filter(func(s): return s != SSCards.COUNTERWEIGHT["role"])
 	return SSCards.slot_order() if _see_saw() else SLOTS
 
 

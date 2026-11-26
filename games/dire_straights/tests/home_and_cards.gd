@@ -1,0 +1,31 @@
+extends SceneTree
+## Dire Straights from the home screen: the 4th tile opens its menu; My Cards shows the
+## See Saw characters 2 to Ace (no counterweight); Back returns to the Dire Straights menu.
+var fails := 0
+func _initialize(): run.call_deferred()
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		fails += 1
+		print("FAIL: ", what)
+func run():
+	var pr = root.get_node("Profile")
+	pr.birth_year = 1990; pr.onboarded = true; pr.launch_checked = true
+	change_scene_to_file("res://scenes/home.tscn")
+	await create_timer(0.4).timeout
+	var names: Array = current_scene.find_children("*", "Button", true, false).map(func(b): return b.accessibility_name).filter(func(n): return n != "")
+	check(names.has("Gem Heist") and names.has("War and Piece") and names.has("See Saw") and names.has("Dire Straights"), "four games: %s" % [names])
+	var tile: Button = current_scene.find_children("*", "Button", true, false).filter(func(b): return b.accessibility_name == "Dire Straights")[0]
+	check(tile.get_global_rect().end.y <= 1280, "the 4th tile fits on screen (%d)" % tile.get_global_rect().end.y)
+	tile.pressed.emit()
+	await create_timer(0.4).timeout
+	check(current_scene.scene_file_path.ends_with("dire_straights/scenes/main.tscn"), "opened the menu")
+	current_scene.get_node("MyCards").pressed.emit()
+	await create_timer(0.5).timeout
+	var slots: Array = current_scene._slots()
+	check(slots.size() == 13 and not slots.has("boss") and slots[0] == "bill1" and slots[-1] == "mastermind", "13 character slots: %s" % [slots])
+	check(load("res://scripts/voice_recorder.gd").prompts("trickster", "dire_straights").is_empty(), "no voice lines to record")
+	current_scene._leave()
+	await create_timer(0.4).timeout
+	check(current_scene.scene_file_path.ends_with("dire_straights/scenes/main.tscn"), "back to the Dire Straights menu")
+	if fails == 0: print("DIRE STRAIGHTS HOME AND CARDS OK")
+	quit(1 if fails else 0)
