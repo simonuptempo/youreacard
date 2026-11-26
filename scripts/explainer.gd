@@ -411,8 +411,9 @@ func _tab_action() -> void:
 		cv.pivot_offset = cv.size / 2.0
 		cv.rotation = deg_to_rad(-8 + i * 8)
 		_pop(cv, i * 0.12)
-	_label(_tab_root, "Spend banked bills to steal, trade and more.", Vector2(30, 300), Vector2(620, 60), 24)
-	_label(_tab_root, "Explained on the next step.", Vector2(30, 362), Vector2(620, 40), 22, UI.ACCENT)
+	_label(_tab_root, "Spend banked bills to steal, trade and more.", Vector2(30, 290), Vector2(620, 50), 24)
+	_label(_tab_root, "Short on bills? Sacrifice an action card. It goes to the discard pile, and you get its cost in bills (uses a play).", Vector2(30, 346), Vector2(620, 110), 23)
+	_label(_tab_root, "Explained on the next step.", Vector2(30, 466), Vector2(620, 40), 22, UI.ACCENT)
 
 
 # ------------------------------------------------------------------ steps 4–5: card rows
