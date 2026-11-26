@@ -1007,8 +1007,7 @@ Ready to see the result?", Vector2.ZERO, Vector2(650, 180), 28, Color("#27312e")
 		_main_btn.text = "Ready for War" if not g.piece_done[ME] else "Waiting for opponent…"
 		_main_btn.disabled = g.piece_done[ME]
 	else:
-		_main_btn.text = ("Tap a stack for your heist" if not g.heist_options(ME).is_empty() else "No heist available · Continue") if actor == ME else "Opponent's turn…"
-		_main_btn.disabled = actor != ME
+		_piece_main_btn()
 	_sync_panels()
 	if not _online and actor == BOT and not _bot_running:
 		_run_computer.call_deferred()
@@ -1155,6 +1154,32 @@ func _sync_piece_avatars() -> void:
 		status.add_child(dev)
 
 
+## The big button during heists: "Tap a stack…", or, while the steal picker is
+## open, the steal itself (one choice) or a pointer to the cards (several).
+func _piece_main_btn() -> void:
+	var actor := g.piece_actor()
+	if actor < 0: return
+	var picking: Array = _heist_picker.get_meta("options", []) if is_instance_valid(_heist_picker) and not _heist_picker.is_queued_for_deletion() else []
+	_main_btn.disabled = actor != ME
+	if actor != ME:
+		_main_btn.text = "Opponent's turn…"
+	elif picking.size() == 1:
+		_main_btn.text = "Steal the " + WarCards.card_name(picking[0])
+	elif picking.size() > 1:
+		_main_btn.text = "Tap a card above to steal it"
+		_main_btn.disabled = true
+	else:
+		_main_btn.text = "Tap a stack for your heist" if not g.heist_options(ME).is_empty() else "No heist available · Continue"
+
+
+func _close_heist_picker() -> void:
+	if is_instance_valid(_heist_picker):
+		_heist_picker.get_parent().remove_child(_heist_picker)
+		_heist_picker.queue_free()
+	_heist_picker = null
+	if g.phase() == "piece": _piece_main_btn()
+
+
 func _rank_group(rank: int) -> Control:
 	var cards: Array = WarCards.sort_hand(g.hand(ME).filter(func(c): return int(c["rank"]) == rank))
 	var can_steal := g.piece_actor() == ME and g.can_heist(ME, rank)
@@ -1197,8 +1222,9 @@ func _inspect_group(rank: int) -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_heist_picker = panel
 	stack.add_child(panel)
-	panel.add_child(UI.label("Steal...", Vector2(8, 8), Vector2(194, 38), 23, Color("#202431"), HORIZONTAL_ALIGNMENT_CENTER))
 	var options := g.heist_options(ME, rank)
+	panel.set_meta("options", options)
+	panel.add_child(UI.label("Tap to steal" if not options.is_empty() else "Steal...", Vector2(8, 8), Vector2(194, 38), 23, Color("#202431"), HORIZONTAL_ALIGNMENT_CENTER))
 	if options.is_empty():
 		panel.add_child(UI.label("No missing suit available from your opponent.", Vector2(12, 52), Vector2(186, 130), 22, Color("#202431"), HORIZONTAL_ALIGNMENT_CENTER))
 	for i in options.size():
@@ -1218,14 +1244,21 @@ func _inspect_group(rank: int) -> void:
 		card.setup(option)
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		choice.add_child(card)
+		if not _reduced_motion:
+			# A gentle pulse says "tap me".
+			card.pivot_offset = card.size / 2
+			var pulse := card.create_tween().set_loops()
+			pulse.tween_property(card, "scale", Vector2(1.08, 1.08), 0.55).set_trans(Tween.TRANS_SINE)
+			pulse.tween_property(card, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_SINE)
 		choice.pressed.connect(func():
-			panel.queue_free()
+			_close_heist_picker()
 			_heist_rank(rank, str(option["suit"])))
 		panel.add_child(choice)
 	var cancel := UI.button("Cancel", Vector2(8, 194), Vector2(194, 56), Color("#dce3d8"), 22)
 	cancel.name = "Cancel"
-	cancel.pressed.connect(panel.queue_free)
+	cancel.pressed.connect(_close_heist_picker)
 	panel.add_child(cancel)
+	_piece_main_btn()
 
 
 func _inspect_rank_set(p: int, rank: int) -> void:
@@ -1322,7 +1355,13 @@ func _auto_arrange() -> void:
 func _done_piece() -> void:
 	if _busy or g.phase() != "piece": return
 	if g.piece_actor() == ME and g.pending_heist.is_empty():
-		if g.heist_options(ME).is_empty(): await _piece_action({"t": "pass", "p": ME})
+		var picking: Array = _heist_picker.get_meta("options", []) if is_instance_valid(_heist_picker) else []
+		if picking.size() == 1:
+			var option: Dictionary = picking[0]
+			_close_heist_picker()
+			await _heist_rank(int(option["rank"]), str(option["suit"]))
+		elif not picking.is_empty(): return
+		elif g.heist_options(ME).is_empty(): await _piece_action({"t": "pass", "p": ME})
 		else: _choose_heist()
 		return
 	if g.piece_actor() >= 0: return
