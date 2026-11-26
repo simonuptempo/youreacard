@@ -3,6 +3,7 @@ extends SceneTree
 ## your moves by tapping (piles, value columns, the big button), sudden death, results.
 var fails := 0
 var finals := 0
+var shots_taken := false
 var out := OS.get_environment("OUT")
 func _initialize(): run.call_deferred()
 func check(ok: bool, what: String) -> void:
@@ -23,11 +24,12 @@ func my_turn(sc) -> void:
 	if g.step == "final":
 		var fr := int(DSState.best_removal(g.hands[0])["rank"])
 		sc._hand.get_node("Col%d" % fr).tapped.emit()
-		check(sc._main.text.begins_with("Pass the"), "final pass button: " + sc._main.text)
+		var pop: Button = sc._hand.get_node_or_null("ActionPop")
+		check(pop != null and pop.text.begins_with("Pass to "), "final pass button by the stack")
 		finals += 1
 		if finals == 1 and out != "":
 			await shot("ds-final")
-		sc._main.pressed.emit()
+		pop.pressed.emit()
 		await idle(sc)
 		return
 	var up := g.top_discard()
@@ -40,8 +42,17 @@ func my_turn(sc) -> void:
 		var r := int(DSState.best_removal(g.hands[0])["rank"])
 		var col: Control = sc._hand.get_node("Col%d" % r)
 		col.tapped.emit()
-		check(sc._selected == r and not sc._main.disabled, "picked a %d" % r)
-		sc._main.pressed.emit()
+		var pop: Button = sc._hand.get_node_or_null("ActionPop")
+		check(sc._selected == r and pop != null, "picked a %d, button by the stack" % r)
+		if k == 0 and pop != null:
+			check(pop.text.begins_with("Pass to "), "pass button: " + pop.text)
+			check(absf(pop.get_global_rect().get_center().x - col.get_global_rect().get_center().x) < 130 or pop.position.x <= 12 or pop.position.x >= 470, "button sits by the stack")
+		if k == 1 and pop != null:
+			check(pop.text == "Discard", "discard button: " + pop.text)
+		if not shots_taken and k == 0 and out != "":
+			shots_taken = true
+			await shot("ds-pop")
+		pop.pressed.emit()
 	await idle(sc)
 func run():
 	root.get_node("Profile").birth_year = 1990

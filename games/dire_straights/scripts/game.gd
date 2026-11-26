@@ -51,7 +51,7 @@ func _ready() -> void:
 	back.name = "Back"
 	back.pressed.connect(func(): get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))
 	add_child(back)
-	_top = UI.label("", Vector2(96, 24), Vector2(520, 50), 34, UI.ACCENT)
+	_top = UI.label("", Vector2(96, 32), Vector2(520, 56), 36, UI.ACCENT)
 	_top.add_theme_font_override("font", UI.font(900))
 	add_child(_top)
 	_sub = UI.label("", Vector2(96, 70), Vector2(540, 30), 20, UI.MUTED)
@@ -76,7 +76,7 @@ func _build() -> void:
 	for i in n:
 		var chip := _Chip.new()
 		chip.position = Vector2(24 + i * (w + 12), 112)
-		chip.size = Vector2(w, 128)
+		chip.size = Vector2(w, 100)
 		chip.role = bots[i + 1]["role"]
 		_layer.add_child(chip)
 		_chips.append(chip)
@@ -138,9 +138,6 @@ func _refresh() -> void:
 	if g.step == "final" and g.phase != "over":
 		_top.text = "Final pass!" if not sudden else "Sudden death · final pass"
 	_top.add_theme_color_override("font_color", DANGER if sudden or g.step == "final" else UI.ACCENT)
-	var left: String = g.names[g.left_of(ME)]
-	var right: String = g.names[g.players() - 1]
-	_sub.text = "You pass to %s · %s passes to you" % [left, right]
 	for i in _chips.size():
 		var p := i + 1
 		var chip: _Chip = _chips[i]
@@ -198,9 +195,7 @@ func _sync_prompt() -> void:
 	if _selected > 0 and g.step in ["pass", "discard", "final"]:
 		var after := _without(_selected)
 		var change := " · score %d → %d" % [sc["score"], after] if after != sc["score"] else ""
-		var what := DSState.rank_name(_selected)
-		_main.text = ("Discard the %s" % what) if g.step == "discard" else ("Pass the %s to %s" % [what, left])
-		_main.disabled = false
+		_main.text = "Or tap a different card"
 		_prompt.text = {"pass": "Pass a card to %s" % left, "discard": "Discard a card", "final": "Final pass to %s" % left}[g.step] + change
 
 
@@ -210,11 +205,14 @@ func _score_line(sc: Dictionary) -> String:
 		return "Clean! No straights."
 	var parts: Array = []
 	for r in sc["runs"]:
+		if r["cancelled"]:
+			continue   # your set takes care of it (it shows in gold)
 		var vals: Array = []
 		for k in r["len"]:
 			vals.append(DSState.rank_short(int(r["start"]) + k))
-		var txt := "-".join(vals)
-		parts.append(("%s cancelled" % txt) if r["cancelled"] else ("%s +%d" % [txt, r["points"]]))
+		parts.append("%s +%d" % ["-".join(vals), r["points"]])
+	if parts.is_empty():
+		return "Score 0"
 	return "Score %d   ·   %s" % [sc["score"], "  ·  ".join(parts)]
 
 
@@ -233,6 +231,7 @@ func _without(rank: int) -> int:
 ## A low Ace column (only when you hold an Ace), then 2..K, then the Ace.
 func _sync_hand() -> void:
 	for c in _hand.get_children():
+		_hand.remove_child(c)
 		c.queue_free()
 	var counts := DSState.counts(g.hands[ME])
 	var sc: Dictionary = DSState.score(g.hands[ME])
@@ -268,17 +267,37 @@ func _sync_hand() -> void:
 		band.add_theme_stylebox_override("panel", UI.box(SET_GOLD if r["cancelled"] else DANGER, 10))
 		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_hand.add_child(band)
-		var lab := UI.label("cancelled by your set" if r["cancelled"] else "+%d" % r["points"], Vector2.ZERO, band.size, 20, Color("#1b2038") if r["cancelled"] else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+		var lab := UI.label("+0" if r["cancelled"] else "+%d" % r["points"], Vector2.ZERO, band.size, 20, Color("#1b2038") if r["cancelled"] else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 		lab.add_theme_font_override("font", UI.font(900))
-		if r["cancelled"] and band.size.x < 220:
-			lab.text = "cancelled"
 		band.add_child(lab)
 	if sc["runs"].is_empty():
 		var clean := UI.label("No straights in your hand!", Vector2(24, HAND_Y + 186), Vector2(672, 34), 22, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
 		clean.add_theme_font_override("font", UI.font(900))
 		_hand.add_child(clean)
-	var total := UI.label("%d cards" % g.hands[ME].size(), Vector2(24, HAND_Y + 228), Vector2(672, 30), 19, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	_hand.add_child(total)
+	_action_button(picking)
+
+
+## The button for the picked stack, right above it: "Pass to Juno" or "Discard".
+func _action_button(picking: bool) -> void:
+	if not picking or _selected < 0:
+		return
+	var index := _selected - 1          # the high Ace column for Aces
+	var cx := COL_X0 + index * COL_W + (COL_W - 3) / 2.0
+	var w := 236.0
+	var left: String = g.names[g.left_of(ME)]
+	var b := UI.button(("Discard" if g.step == "discard" else "Pass to %s" % left), Vector2(clampf(cx - w / 2, 10, 710 - w), HAND_Y - 82), Vector2(w, 62), UI.ACCENT, 25)
+	b.name = "ActionPop"
+	b.add_theme_font_override("font", UI.font(900))
+	b.add_theme_color_override("font_color", Color("#1b2038"))
+	b.pressed.connect(_confirm)
+	_hand.add_child(b)
+	var tip := _Pointer.new()
+	tip.position = Vector2(cx - 12, HAND_Y - 21)
+	tip.size = Vector2(24, 14)
+	_hand.add_child(tip)
+	b.pivot_offset = b.size / 2
+	b.scale = Vector2(0.85, 0.85)
+	b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _pick_value(rank: int) -> void:
@@ -589,7 +608,15 @@ class _Column extends Control:
 			draw_string(UI.font(700), Vector2(0, 122), "low", HORIZONTAL_ALIGNMENT_CENTER, w, 13, Color("#6b647f"))
 
 
-## An opponent: portrait, name, cards held, and what they just did.
+## The little arrow from the pop-up button down to its stack.
+class _Pointer extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		draw_colored_polygon(PackedVector2Array([Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x / 2, size.y)]), UI.ACCENT)
+
+
+## An opponent: portrait, name, and what they just did.
 class _Chip extends Control:
 	var role := ""
 	var title := ""
@@ -608,8 +635,8 @@ class _Chip extends Control:
 		for r in SSCards.CHARACTERS:
 			if SSCards.CHARACTERS[r]["role"] == role:
 				rank = r
-		_face = DSCardView.portrait(rank, Vector2(64, 64))
-		_face.position = Vector2(10, 12)
+		_face = DSCardView.portrait(rank, Vector2(70, 70))
+		_face.position = Vector2(8, 15)
 		add_child(_face)
 
 	func _draw() -> void:
@@ -618,9 +645,8 @@ class _Chip extends Control:
 		var f := UI.font(900)
 		var x := 82.0
 		var w := size.x - x - 8
-		draw_string(f, Vector2(x, 38), title, HORIZONTAL_ALIGNMENT_LEFT, w, 24 if size.x > 300 else 20, UI.TEXT)
-		draw_string(UI.font(700), Vector2(x, 66), "%d cards" % cards, HORIZONTAL_ALIGNMENT_LEFT, w, 18, UI.MUTED)
-		draw_string(UI.font(700), Vector2(10, 108), ("Out of the running" if out else action), HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 17, DANGER if out else Color("#9fe3c6"))
+		draw_string(f, Vector2(x, 44), title, HORIZONTAL_ALIGNMENT_LEFT, w, 26 if size.x > 300 else 21, UI.TEXT)
+		draw_string(UI.font(700), Vector2(x, 76), ("Out of the running" if out else action), HORIZONTAL_ALIGNMENT_LEFT, w, 18 if size.x > 300 else 16, DANGER if out else Color("#9fe3c6"))
 		if _face:
 			_face.modulate.a = 0.4 if out else 1.0
 
