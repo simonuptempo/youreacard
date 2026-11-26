@@ -39,7 +39,7 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new()
 	var s := OS.get_environment("DS_SEED")
 	rng.seed = int(s) if s != "" else randi()
-	var opponents := DSPlay.pick_opponents(clampi(DSPlay.opponents, 1, 3), rng)
+	var opponents := DSPlay.take_next(rng)
 	var names: Array = [Profile.display_name if Profile.display_name != "" else "You"]
 	bots = [{}]
 	for o in opponents:

@@ -89,10 +89,18 @@ func run():
 	# Menu: choices stick
 	change_scene_to_file("res://games/dire_straights/scenes/main.tscn")
 	await create_timer(0.3).timeout
-	current_scene.get_node("Opponents3").pressed.emit()
-	current_scene.get_node("ComputerHard").pressed.emit()
-	check(DSPlay.opponents == 3 and DSPlay.level == "Hard", "menu choices")
+	check(current_scene.get_node("Play").accessibility_name.begins_with("Play against "), "Play names the opponent")
 	await shot("ds-menu")
+	var panel: Control = current_scene.show_settings()
+	panel.get_node("Opponents3").pressed.emit()
+	panel.get_node("ComputerHard").pressed.emit()
+	check(DSPlay.opponents == 3 and DSPlay.level == "Hard", "settings choices")
+	panel.get_node("Done").pressed.emit()
+	await create_timer(0.4).timeout
+	var label: String = current_scene.get_node("Play").accessibility_name
+	check(label.ends_with("+ 2 more"), "Play names three opponents: " + label)
+	current_scene.get_node("PlayOnline").pressed.emit()
+	check(current_scene.get_node_or_null("OnlineSoon") != null, "online: coming soon")
 	current_scene.get_node("Rules").pressed.emit()
 	await shot("ds-rules")
 	check(finals >= 3, "a final pass in every game (%d)" % finals)

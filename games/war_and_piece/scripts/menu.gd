@@ -93,6 +93,7 @@ func _ready() -> void:
 	help.add_theme_font_override("font", UI.font(800))
 	help.pressed.connect(show_rules)
 	add_child(help)
+	add_child(UI.label("Use these character cards, or personalize them with yourself, your friends and your pets!", Vector2(60, y + 100), Vector2(600, 70), 21, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# Back to the You're a Card home screen.
 	var home := Button.new()
 	home.position = Vector2(20, 24)

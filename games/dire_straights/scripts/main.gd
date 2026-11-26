@@ -7,70 +7,176 @@ const RULES := [
 	["check", "10 ROUNDS, A FINAL PASS, THEN REVEAL", "Everyone starts with [b]20 cards[/b]. After 10 rounds comes the [b]final pass[/b]: everyone passes one card left at the same time. Then everyone shows their hand.\n[b]3 in a row[/b] = 3 points · [b]4[/b] = 6 · [b]5[/b] = 10 · [b]6[/b] = 15… Lowest score wins.", "#7cdbca"],
 	["check", "SETS TO THE RESCUE", "Your best [b]3-of-a-kind[/b] cancels one 3-card straight. A [b]4-of-a-kind[/b] cancels one 4-card straight.", "#ffb627"],
 	["replay", "SUDDEN DEATH", "Tied? Everyone plays [b]one more round[/b] and final pass, and only the tied players can win it. Repeat until someone's ahead.", "#e5483d"],
-	["camera", "MAKE THE CARDS YOURS", "The same characters as See Saw: every card from [b]2 to Ace[/b] has one. Put yourself, friends or pets on them in [b]My Cards[/b].", "#ffce3a"],
+	["camera", "MAKE THE CARDS YOURS", "Every card from [b]2 to Ace[/b] has a character. Use these character cards, or personalize them with yourself, your friends and your pets in [b]My Cards[/b].", "#ffce3a"],
 ]
+
+
+const FOOTER := "Use these character cards, or personalize them with yourself, your friends and your pets!"
 
 
 func _ready() -> void:
 	theme = UI.make_theme()
 	var bg := ColorRect.new()
-	bg.color = Color("#1d1830")
+	bg.color = UI.BG
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	var home := UI.button("‹", Vector2(16, 36), Vector2(64, 64), Color("#2f3866"), 40)
-	home.tooltip_text = "Home"
-	home.pressed.connect(func(): Profile.go("home"))
-	add_child(home)
 	var emblem := CardGameEmblem.new()
 	emblem.kind = "dire_straights"
-	emblem.position = Vector2(200, 80)
-	emblem.size = Vector2(320, 260)
+	emblem.position = Vector2(84, 98)
+	emblem.size = Vector2(132, 120)
 	add_child(emblem)
-	var t := UI.label("Dire Straights", Vector2(20, 336), Vector2(680, 100), 70, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	var t := UI.label("Dire Straights", Vector2(220, 110), Vector2(470, 110), 54, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
 	t.add_theme_font_override("font", UI.font(900))
 	t.name = "Title"
 	add_child(t)
-	var sub := UI.label("a You're a Card game", Vector2(20, 428), Vector2(680, 40), 26, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	var sub := UI.label("a You're a Card game", Vector2(20, 210), Vector2(680, 44), 28, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	sub.add_theme_font_override("font", UI.font(700))
 	add_child(sub)
-	var how := UI.label("Dodge straights. Pass your trouble to the left.\nLowest score after 10 rounds wins.", Vector2(40, 480), Vector2(640, 90), 26, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	# A fan of four cards in a row: a straight, the thing to avoid.
+	var ranks := [7, 8, 9, 10]
+	var suits := ["H", "S", "D", "C"]
+	for i in 4:
+		var v := DSCardView.new()
+		v.size = Vector2(200, 280)
+		v.pivot_offset = Vector2(100, 560)
+		v.position = Vector2(260, 330)
+		v.rotation = deg_to_rad(-21 + i * 14)
+		v.setup({"id": 100 + i, "rank": ranks[i], "suit": suits[i]})
+		v.mouse_filter = Control.MOUSE_FILTER_STOP
+		var role: String = SSCards.CHARACTERS[ranks[i]]["role"]
+		v.tapped.connect(func(_card): _customize(role))
+		add_child(v)
+	var how := UI.label("Dodge straights. Give your troubles away.\nLowest score after 10 rounds wins.", Vector2(40, 700), Vector2(640, 100), 26, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	how.add_theme_font_override("font", UI.font(600))
 	add_child(how)
-	_choice("Opponents", ["1", "2", "3"], str(DSPlay.opponents), 600, func(v): DSPlay.opponents = int(v))
-	_choice("Computer", ["Easy", "Medium", "Hard"], DSPlay.level, 700, func(v): DSPlay.level = v)
-	var play := UI.button("Play", Vector2(110, 820), Vector2(500, 110), UI.ACCENT, 42)
+	var y := 830.0
+	var height := 100.0
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var upcoming := DSPlay.upcoming(rng)
+	var names: Array = upcoming.map(func(o): return Profile.face_name(o["role"]))
+	var play := UI.button("", Vector2(110, y), Vector2(500, height), UI.ACCENT, 30)
 	play.name = "Play"
-	play.add_theme_font_override("font", UI.font(800))
-	play.add_theme_color_override("font_color", Color("#1b2038"))
+	var rank := 2
+	for r in SSCards.CHARACTERS:
+		if SSCards.CHARACTERS[r]["role"] == upcoming[0]["role"]:
+			rank = r
+	var face := DSCardView.portrait(rank, Vector2(70, 70))
+	face.position = Vector2(12, 15)
+	play.add_child(face)
+	var pl := UI.label(DSPlay.play_label(names), Vector2(94, 0), Vector2(396, height), 28, UI.BG, HORIZONTAL_ALIGNMENT_CENTER)
+	pl.add_theme_font_override("font", UI.font(800))
+	play.add_child(pl)
+	play.tooltip_text = pl.text
+	play.accessibility_name = pl.text
+	for state in ["normal", "hover", "pressed", "focus"]:
+		play.add_theme_stylebox_override(state, UI.box(Color.WHITE if state == "normal" else Color("#eeeef2"), 16))
 	play.pressed.connect(func():
 		Sfx.play("tap")
 		get_tree().change_scene_to_file("res://games/dire_straights/scenes/game.tscn"))
 	add_child(play)
-	var customize := UI.button("My Cards", Vector2(110, 956), Vector2(242, 84), Color("#7a4fd6"), 30)
-	customize.name = "MyCards"
-	customize.add_theme_font_override("font", UI.font(800))
-	customize.pressed.connect(_customize.bind("trickster"))
-	add_child(customize)
-	var rules := UI.button("How to Play", Vector2(368, 956), Vector2(242, 84), Color("#2f3866"), 30)
-	rules.name = "Rules"
-	rules.add_theme_font_override("font", UI.font(800))
-	rules.pressed.connect(func(): rules_overlay(self))
-	add_child(rules)
-	add_child(UI.label("Same characters as See Saw. Your faces and names\nshow up here too.", Vector2(50, 1066), Vector2(620, 80), 22, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	y += height + 16
+	var online := UI.button("Play Online", Vector2(110, y), Vector2(500, height), Color("#4c8dff"), 30)
+	online.name = "PlayOnline"
+	online.add_theme_font_override("font", UI.font(800))
+	online.pressed.connect(_online)
+	add_child(online)
+	y += height + 16
+	var cards := UI.button("My Cards", Vector2(110, y), Vector2(242, 82), Color("#7a4fd6"), 28)
+	cards.name = "MyCards"
+	cards.add_theme_font_override("font", UI.font(800))
+	cards.pressed.connect(_customize.bind("trickster"))
+	add_child(cards)
+	var help := UI.button("How to Play", Vector2(368, y), Vector2(242, 82), Color("#2f3866"), 28)
+	help.name = "Rules"
+	help.add_theme_font_override("font", UI.font(800))
+	help.pressed.connect(func(): rules_overlay(self))
+	add_child(help)
+	add_child(UI.label(FOOTER, Vector2(60, y + 100), Vector2(600, 70), 21, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	# Back to the You're a Card home screen.
+	var home := Button.new()
+	home.position = Vector2(20, 24)
+	home.size = Vector2(68, 68)
+	home.add_theme_stylebox_override("normal", UI.box(Color("#2f3866"), 34))
+	home.add_theme_stylebox_override("hover", UI.box(Color("#3a4580"), 34))
+	home.tooltip_text = "Home"
+	home.pressed.connect(func(): Profile.go("home"))
+	home.add_child(Icon.make("back", Vector2(16, 16), Vector2(36, 36)))
+	add_child(home)
+	# Game settings: how many opponents, how sharp the computer plays.
+	var gear := Button.new()
+	gear.name = "Settings"
+	gear.position = Vector2(632, 24)
+	gear.size = Vector2(68, 68)
+	gear.add_theme_stylebox_override("normal", UI.box(Color("#2f3866"), 34))
+	gear.add_theme_stylebox_override("hover", UI.box(Color("#3a4580"), 34))
+	gear.tooltip_text = "Game settings"
+	gear.pressed.connect(show_settings)
+	gear.add_child(Icon.make("gear", Vector2(14, 14), Vector2(40, 40)))
+	add_child(gear)
+
+
+## Opponents (1-3) and how sharp the computer plays.
+func show_settings() -> Control:
+	var o := Control.new()
+	o.name = "SettingsPanel"
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_child(dim)
+	o.add_child(UI.panel(Vector2(40, 300), Vector2(640, 560), UI.PANEL, 24))
+	var h := UI.label("Game settings", Vector2(60, 330), Vector2(600, 60), 40, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	h.add_theme_font_override("font", UI.font(900))
+	o.add_child(h)
+	add_child(o)
+	_choice(o, "Opponents", ["1", "2", "3"], str(DSPlay.opponents), 440, func(v): DSPlay.opponents = int(v))
+	_choice(o, "Computer", ["Easy", "Medium", "Hard"], DSPlay.level, 560, func(v): DSPlay.level = v)
+	var done := UI.button("Done", Vector2(210, 720), Vector2(300, 90), UI.ACCENT, 32)
+	done.name = "Done"
+	done.add_theme_color_override("font_color", Color("#1b2038"))
+	done.pressed.connect(func():
+		o.queue_free()
+		get_tree().reload_current_scene())   # the Play button names the new opponents
+	o.add_child(done)
+	return o
+
+
+## Dire Straights online isn't built yet.
+func _online() -> void:
+	var o := Control.new()
+	o.name = "OnlineSoon"
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_child(dim)
+	o.add_child(UI.panel(Vector2(60, 420), Vector2(600, 360), UI.PANEL, 24))
+	var h := UI.label("Online is coming soon", Vector2(80, 450), Vector2(560, 60), 34, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	h.add_theme_font_override("font", UI.font(900))
+	o.add_child(h)
+	o.add_child(UI.label("For now, play against the characters. Online Dire Straights with your friends is on its way!", Vector2(90, 520), Vector2(540, 120), 25, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	var ok := UI.button("OK", Vector2(210, 670), Vector2(300, 80), UI.ACCENT, 30)
+	ok.add_theme_color_override("font_color", Color("#1b2038"))
+	ok.pressed.connect(o.queue_free)
+	o.add_child(ok)
+	add_child(o)
 
 
 ## A row of buttons to pick one value ("Opponents: 1 2 3").
-func _choice(label: String, options: Array, current: String, y: float, pick: Callable) -> void:
-	var l := UI.label(label, Vector2(60, y + 14), Vector2(200, 50), 28, UI.TEXT)
+func _choice(parent: Control, label: String, options: Array, current: String, y: float, pick: Callable) -> void:
+	var l := UI.label(label, Vector2(70, y + 14), Vector2(200, 50), 28, UI.TEXT)
 	l.add_theme_font_override("font", UI.font(800))
-	add_child(l)
+	parent.add_child(l)
 	var buttons: Array = []
-	var w := 400.0 / options.size()
+	var w := 380.0 / options.size()
 	for i in options.size():
-		var b := UI.button(options[i], Vector2(260 + i * w, y), Vector2(w - 10, 76), Color("#2f3866"), 28)
+		var b := UI.button(options[i], Vector2(270 + i * w, y), Vector2(w - 10, 76), Color("#2f3866"), 26)
 		b.name = "%s%s" % [label, options[i]]
 		buttons.append(b)
-		add_child(b)
+		parent.add_child(b)
 	var paint := func(chosen: String):
 		for j in options.size():
 			var on: bool = options[j] == chosen
@@ -109,7 +215,7 @@ static func rules_overlay(parent: Control) -> Control:
 	var h := UI.label("How to Play", Vector2(48, 76), Vector2(624, 60), 38, UI.ACCENT)
 	h.add_theme_font_override("font", UI.font(900))
 	o.add_child(h)
-	o.add_child(UI.label("Dodge straights. Pass your trouble to the left.", Vector2(48, 140), Vector2(624, 44), 24, UI.TEXT))
+	o.add_child(UI.label("Dodge straights. Give your troubles away.", Vector2(48, 140), Vector2(624, 44), 24, UI.TEXT))
 	var scroll := ScrollContainer.new()
 	UI.touch_scroll(scroll)
 	scroll.position = Vector2(48, 196)

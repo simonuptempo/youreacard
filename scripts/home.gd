@@ -10,7 +10,7 @@ const GAMES := [
 	{"id": "see_saw", "name": "See Saw", "tag": "One quick look. What did you see?", "ready": true,
 		"scene": "res://games/see_saw/scenes/main.tscn"},
 	# Dire Straights: playable; lives in games/dire_straights/ and opens its own menu scene.
-	{"id": "dire_straights", "name": "Dire Straights", "tag": "Dodge straights. Pass your trouble left.", "ready": true,
+	{"id": "dire_straights", "name": "Dire Straights", "tag": "Dodge straights. Give your troubles away.", "ready": true,
 		"scene": "res://games/dire_straights/scenes/main.tscn"},
 ]
 const TILE_H := 140.0     # four games fit on the screen

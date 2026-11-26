@@ -126,6 +126,7 @@ func _ready() -> void:
 		add_child(fresh)
 	else:
 		add_child(UI.label("Beat all 8 characters, then take on your friends.", Vector2(60, 1084), Vector2(600, 40), 18, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	add_child(UI.label("Use these character cards, or personalize them with yourself, your friends and your pets!", Vector2(60, 1150), Vector2(600, 70), 21, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
 
 func _continue_game() -> void:

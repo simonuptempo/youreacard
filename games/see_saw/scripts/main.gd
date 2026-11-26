@@ -102,7 +102,7 @@ func _ready() -> void:
 	customize.add_theme_font_override("font", UI.font(800))
 	customize.pressed.connect(_customize.bind("pickpocket"))
 	add_child(customize)
-	add_child(UI.label("Your face, your friends, your pets.\nTake a photo or upload one in My Cards.", Vector2(50, 1172), Vector2(620, 80), 23, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	add_child(UI.label("Use these character cards, or personalize them with yourself, your friends and your pets!", Vector2(60, 1172), Vector2(600, 70), 21, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
 
 ## Pass & Play: two names, then one phone goes back and forth.
