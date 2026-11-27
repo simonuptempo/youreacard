@@ -7,11 +7,11 @@ const GAMES := [
 	{"id": "war_and_piece", "name": "War and Piece", "tag": "Win cards in War, then lock them into sets.", "ready": true,
 		"scene": "res://games/war_and_piece/scenes/main.tscn"},
 	# See Saw: playable; lives in games/see_saw/ and opens its own menu scene.
-	{"id": "see_saw", "name": "See Saw", "tag": "One quick look. What did you see?", "ready": true,
-		"scene": "res://games/see_saw/scenes/main.tscn"},
 	# Dire Straights: playable; lives in games/dire_straights/ and opens its own menu scene.
 	{"id": "dire_straights", "name": "Dire Straights", "tag": "Dodge straights. Give your troubles away.", "ready": true,
 		"scene": "res://games/dire_straights/scenes/main.tscn"},
+	{"id": "see_saw", "name": "See Saw", "tag": "One quick look. What did you see?", "ready": true,
+		"scene": "res://games/see_saw/scenes/main.tscn"},
 ]
 const TILE_H := 140.0     # four games fit on the screen
 const TILE_GAP := 12.0
@@ -60,8 +60,8 @@ func _ready() -> void:
 
 	# Your card, which stars in every game
 	var card := CardView.new()
-	card.position = Vector2(268, 284)
-	card.size = Vector2(184, 258)
+	card.position = Vector2(285, 280)
+	card.size = Vector2(150, 210)
 	add_child(card)
 	card.setup(Profile.me_card(), Profile.me_face())
 	card.placeholder = Profile.me_placeholder()
@@ -77,15 +77,15 @@ func _ready() -> void:
 		Profile.creator_return = "home"
 		Profile.go("my_cards"))
 	var under := "Tap to put yourself on a card" if card.placeholder else "You star in every game"
-	var ul := UI.label(under, Vector2(40, 552), Vector2(640, 32), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	var ul := UI.label(under, Vector2(40, 500), Vector2(640, 32), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	ul.add_theme_font_override("font", UI.font(700))
 	add_child(ul)
 
-	var pick := UI.label("Pick a game", Vector2(40, 600), Vector2(640, 44), 30, UI.TEXT)
+	var pick := UI.label("Pick a game", Vector2(40, 544), Vector2(640, 44), 30, UI.TEXT)
 	pick.add_theme_font_override("font", UI.font(900))
 	add_child(pick)
 	for i in GAMES.size():
-		_tile(GAMES[i], Vector2(28, 650 + i * (TILE_H + TILE_GAP)))
+		_tile(GAMES[i], Vector2(28, 594 + i * (TILE_H + TILE_GAP)))
 
 
 func _tile(game: Dictionary, pos: Vector2) -> void:
