@@ -1,8 +1,10 @@
 extends Control
 ## The Dire Straights table: you (seat 0) against 1-3 computer characters.
-## Each turn: TAKE a card (face-down pile or face-up discard), PASS one to the player on
+## Each turn: TAKE a card (face-down pile or the discard pile), PASS one to the player on
 ## your left, DISCARD one. After 10 rounds: the final pass (everyone at once), then the
 ## lowest score wins; ties go to sudden death.
+## Every step is guided: a blinking frame around what to tap, a prompt saying what to do,
+## and cards that fly where they go (into your row, off to an opponent, onto the discard pile).
 
 const DARK := Color("#2f3866")
 const GREEN := Color("#3fb56b")
@@ -10,22 +12,31 @@ const DANGER := Color("#e5483d")
 const SET_GOLD := Color("#ffb627")
 const COL_W := 48.0
 const COL_X0 := 24.0
-const HAND_Y := 676.0
+const HAND_Y := 620.0
 const ME := 0
+const PILE_RECT := Rect2(176, 306, 132, 185)
+const DISCARD_RECT := Rect2(412, 306, 132, 185)
+const CHIPS_W := 516.0         # the opponents' row; the score box sits to its right
+const PREFS := "user://ds_preferences.cfg"
 
 var g: DSState
 var bots: Array = []          # per seat: {"role", "care"} (seat 0 = you: {})
 var _top: Label
 var _sub: Label
-var _layer: Control           # the table, rebuilt as things change
+var _layer: Control           # the table
 var _hand: Control
-var _prompt: Label
-var _score: Label
+var _take_prompt: Label       # step 1, inside the frame around the piles
+var _take_sub: Label
+var _prompt: Label            # steps 2 and 3, just above your row
+var _score_num: Label
+var _score_box: Panel
 var _main: Button
 var _note: Label
 var _chips: Array = []
 var _selected := -1           # the value (2..14) picked for passing or discarding
+var _new_rank := -1           # the value you just got (highlighted in your row)
 var _busy := false            # the computer is playing
+var _animating := false       # one of your cards is on its way
 var _speed := 1.0
 var _shown_over := false
 
@@ -46,17 +57,26 @@ func _ready() -> void:
 		names.append(Profile.face_name(o["role"]))
 		bots.append(o)
 	g = DSState.new().setup(names, rng.randi())
-	_speed = 0.0 if OS.get_environment("DS_FAST") != "" else 1.0
+	_speed = 0.5 if _fast_pref() else 1.0
+	if OS.get_environment("DS_FAST") != "":
+		_speed = 0.0
 	var back := UI.button("‹", Vector2(16, 28), Vector2(64, 64), DARK, 40)
 	back.name = "Back"
 	back.pressed.connect(func(): get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))
 	add_child(back)
-	_top = UI.label("", Vector2(96, 32), Vector2(520, 56), 36, UI.ACCENT)
+	_top = UI.label("", Vector2(96, 32), Vector2(460, 56), 36, UI.ACCENT)
 	_top.add_theme_font_override("font", UI.font(900))
 	add_child(_top)
-	_sub = UI.label("", Vector2(96, 70), Vector2(540, 30), 20, UI.MUTED)
+	_sub = UI.label("", Vector2(96, 70), Vector2(460, 30), 20, UI.MUTED)
 	add_child(_sub)
+	var gear := UI.button("", Vector2(568, 28), Vector2(60, 60), DARK, 30)
+	gear.name = "Settings"
+	gear.tooltip_text = "Settings"
+	gear.add_child(Icon.make("gear", Vector2(12, 12), Vector2(36, 36)))
+	gear.pressed.connect(_show_settings)
+	add_child(gear)
 	var help := UI.button("?", Vector2(640, 28), Vector2(60, 60), DARK, 30)
+	help.name = "Help"
 	help.pressed.connect(func(): load("res://games/dire_straights/scripts/main.gd").rules_overlay(self))
 	add_child(help)
 	_build()
@@ -70,71 +90,64 @@ func _build() -> void:
 	_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layer)
-	# Opponents across the top.
+	# Opponents across the top, your score to their right (under the ? button).
 	var n := g.players() - 1
-	var w := (672.0 - (n - 1) * 12.0) / n
+	var w := (CHIPS_W - (n - 1) * 10.0) / n
 	for i in n:
 		var chip := _Chip.new()
-		chip.position = Vector2(24 + i * (w + 12), 112)
+		chip.position = Vector2(24 + i * (w + 10), 112)
 		chip.size = Vector2(w, 100)
 		chip.role = bots[i + 1]["role"]
 		_layer.add_child(chip)
 		_chips.append(chip)
-	# The piles, with one glowing frame around both when it's time to take.
-	var pframe := Panel.new()
-	pframe.name = "PileFrame"
-	pframe.position = Vector2(124, 248)
-	pframe.size = Vector2(472, 236)
-	pframe.add_theme_stylebox_override("panel", UI.box(Color(UI.ACCENT, 0.06), 18, UI.ACCENT, 3))
-	pframe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pframe.visible = false
-	_layer.add_child(pframe)
-	var ppulse := pframe.create_tween().set_loops()
-	ppulse.tween_property(pframe, "modulate:a", 0.45, 0.6).set_trans(Tween.TRANS_SINE)
-	ppulse.tween_property(pframe, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+	_score_box = Panel.new()
+	_score_box.name = "ScoreBox"
+	_score_box.position = Vector2(556, 112)
+	_score_box.size = Vector2(144, 100)
+	_score_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(_score_box)
+	_score_box.add_child(UI.label("YOUR SCORE", Vector2(0, 8), Vector2(144, 24), 16, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	_score_num = UI.label("0", Vector2(0, 30), Vector2(144, 62), 46, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
+	_score_num.name = "Score"
+	_score_num.add_theme_font_override("font", UI.font(900))
+	_score_box.add_child(_score_num)
+	# Step 1: one blinking frame around both piles, with the prompt inside it.
+	_layer.add_child(_blinking_frame("PileFrame", Vector2(88, 226), Vector2(544, 304)))
+	_take_prompt = UI.label("Step 1: Take a card", Vector2(88, 234), Vector2(544, 40), 29, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_take_prompt.name = "TakePrompt"
+	_take_prompt.add_theme_font_override("font", UI.font(900))
+	_layer.add_child(_take_prompt)
+	_take_sub = UI.label("from the face-down pile or the discard pile", Vector2(88, 272), Vector2(544, 28), 20, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_layer.add_child(_take_sub)
 	var pile := DSCardView.new()
 	pile.name = "Pile"
-	pile.position = Vector2(176, 262)
-	pile.size = Vector2(132, 185)
+	pile.position = PILE_RECT.position
+	pile.size = PILE_RECT.size
 	_layer.add_child(pile)
 	pile.setup({"id": -1, "rank": 2, "suit": "S"}, true)
 	pile.tapped.connect(func(_v): _take("down"))
 	var slot := Panel.new()
-	slot.position = Vector2(412, 262)
-	slot.size = Vector2(132, 185)
+	slot.position = DISCARD_RECT.position
+	slot.size = DISCARD_RECT.size
 	slot.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.04), 12, Color(1, 1, 1, 0.18), 2))
 	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(slot)
 	var up := DSCardView.new()
 	up.name = "FaceUp"
-	up.position = Vector2(412, 262)
-	up.size = Vector2(132, 185)
+	up.position = DISCARD_RECT.position
+	up.size = DISCARD_RECT.size
 	_layer.add_child(up)
 	up.tapped.connect(func(_v): _take("up"))
 	for k in 2:
-		var l := UI.label(["Face-down pile", "Face-up pile"][k], Vector2(136 + k * 236, 450), Vector2(212, 28), 19, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		var l := UI.label(["Face-down pile", "Discard pile"][k], Vector2(136 + k * 236, 494), Vector2(212, 28), 19, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		l.name = ["PileLabel", "UpLabel"][k]
 		_layer.add_child(l)
-	_prompt = UI.label("", Vector2(20, 484), Vector2(680, 50), 32, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	# Steps 2 and 3: the frame moves to your row, with the prompt just above it.
+	_layer.add_child(_blinking_frame("HandFrame", Vector2(14, 556), Vector2(692, 294)))
+	_prompt = UI.label("", Vector2(14, 564), Vector2(692, 46), 28, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	_prompt.name = "Prompt"
 	_prompt.add_theme_font_override("font", UI.font(900))
 	_layer.add_child(_prompt)
-	_score = UI.label("", Vector2(20, 534), Vector2(680, 74), 23, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-	_score.add_theme_font_override("font", UI.font(800))
-	_layer.add_child(_score)
-	_layer.add_child(UI.label("YOUR HAND", Vector2(24, 612), Vector2(300, 28), 18, UI.MUTED))
-	var tip := UI.label("Straights in red · sets in gold", Vector2(300, 612), Vector2(396, 28), 18, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
-	_layer.add_child(tip)
-	var frame := Panel.new()
-	frame.name = "HandFrame"
-	frame.position = Vector2(14, HAND_Y - 8)
-	frame.size = Vector2(692, 186)
-	frame.add_theme_stylebox_override("panel", UI.box(Color(UI.ACCENT, 0.06), 16, UI.ACCENT, 3))
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.visible = false
-	_layer.add_child(frame)
-	var pulse := frame.create_tween().set_loops()
-	pulse.tween_property(frame, "modulate:a", 0.45, 0.6).set_trans(Tween.TRANS_SINE)
-	pulse.tween_property(frame, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
 	_hand = Control.new()
 	_hand.name = "Hand"
 	_hand.position = Vector2(0, 0)
@@ -146,13 +159,23 @@ func _build() -> void:
 	_layer.add_child(_note)
 	_main = UI.button("", Vector2(60, 1130), Vector2(600, 104), UI.ACCENT, 32)
 	_main.name = "Main"
-	_main.add_theme_font_override("font", UI.font(800))
-	_main.add_theme_color_override("font_color", Color("#1b2038"))
-	_main.add_theme_color_override("font_disabled_color", UI.MUTED)
-	_main.add_theme_stylebox_override("disabled", UI.box(Color("#2a2342"), 18))
 	_main.pressed.connect(_confirm)
-	_main.visible = false     # no bottom button: what to tap next glows instead
+	_main.visible = false     # no bottom button: what to tap next blinks instead
 	_layer.add_child(_main)
+
+
+func _blinking_frame(frame_name: String, pos: Vector2, sz: Vector2) -> Panel:
+	var f := Panel.new()
+	f.name = frame_name
+	f.position = pos
+	f.size = sz
+	f.add_theme_stylebox_override("panel", UI.box(Color(UI.ACCENT, 0.07), 18, UI.ACCENT, 4))
+	f.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	f.visible = false
+	var t := f.create_tween().set_loops()
+	t.tween_property(f, "modulate:a", 0.3, 0.5).set_trans(Tween.TRANS_SINE)
+	t.tween_property(f, "modulate:a", 1.0, 0.5).set_trans(Tween.TRANS_SINE)
+	return f
 
 
 func _refresh() -> void:
@@ -165,94 +188,57 @@ func _refresh() -> void:
 		var p := i + 1
 		var chip: _Chip = _chips[i]
 		chip.title = g.names[p]
-		chip.cards = g.hands[p].size()
-		chip.active = g.turn == p and g.phase != "over"
+		chip.active = g.turn == p and g.phase != "over" and g.step != "final"
 		chip.out = sudden and not p in g.contenders
 		chip.queue_redraw()
-	var pile: Control = _layer.get_node("Pile")
-	var up: Control = _layer.get_node("FaceUp")
-	var top := g.top_discard()
-	up.visible = not top.is_empty()
-	if not top.is_empty():
-		up.setup(top)
-	var my_take := _my_turn() and g.step == "take"
-	pile.glow = false
-	up.glow = false
-	(_layer.get_node("PileFrame") as Control).visible = my_take
-	(_layer.get_node("HandFrame") as Control).visible = _my_turn() and g.step in ["pass", "discard", "final"]
-	(_layer.get_node("PileLabel") as Label).text = "Face-down pile (%d)" % g.stock.size()
+	_sync_piles()
 	_sync_prompt()
 	_sync_hand()
 
 
-## A gentle pulse on what to tap next.
-func _pulse(c: Control, on: bool) -> void:
-	var t: Tween = c.get_meta("pulse") if c.has_meta("pulse") else null
-	if on and (t == null or not t.is_valid()):
-		t = c.create_tween().set_loops()
-		t.tween_property(c, "modulate", Color(1.12, 1.12, 1.12), 0.6).set_trans(Tween.TRANS_SINE)
-		t.tween_property(c, "modulate", Color.WHITE, 0.6).set_trans(Tween.TRANS_SINE)
-		c.set_meta("pulse", t)
-	elif not on and t != null:
-		t.kill()
-		c.remove_meta("pulse")
-		c.modulate = Color.WHITE
+## The discard pile shows its top card (or `top`, while a card is still flying there).
+func _sync_piles(top = null) -> void:
+	var up: DSCardView = _layer.get_node("FaceUp")
+	var shown: Dictionary = g.top_discard() if top == null else top
+	up.visible = not shown.is_empty()
+	if not shown.is_empty():
+		up.setup(shown)
+	var my_take := _my_turn() and g.step == "take"
+	(_layer.get_node("PileFrame") as Control).visible = my_take
+	_take_prompt.visible = my_take
+	_take_sub.visible = my_take
+	(_layer.get_node("HandFrame") as Control).visible = _my_turn() and g.step in ["pass", "discard", "final"]
 
 
 func _my_turn() -> bool:
-	return g.phase != "over" and (g.turn == ME or g.step == "final") and not _busy
+	return g.phase != "over" and (g.turn == ME or g.step == "final") and not _busy and not _animating
 
 
 func _sync_prompt() -> void:
 	var sc: Dictionary = DSState.score(g.hands[ME])
-	_score.text = _score_line(sc)
-	_score.add_theme_color_override("font_color", GREEN if sc["score"] == 0 else UI.TEXT)
-	_main.disabled = true
+	_score_num.text = str(sc["score"])
+	_score_num.add_theme_color_override("font_color", GREEN if sc["score"] == 0 else DANGER)
+	_score_box.add_theme_stylebox_override("panel", UI.box(Color("#2b2546"), 16, GREEN if sc["score"] == 0 else DANGER, 3))
+	if _animating:
+		return
+	_prompt.add_theme_color_override("font_color", UI.ACCENT)
 	if g.phase == "over":
 		_prompt.text = "Game over"
-		_main.text = "See the results"
-		_main.disabled = false
 		return
 	if not _my_turn():
-		_prompt.text = "%s is playing…" % g.names[g.turn]
-		_main.text = "Waiting…"
+		_prompt.text = "%s's turn…" % g.names[g.turn]
+		_prompt.add_theme_color_override("font_color", UI.MUTED)
 		return
 	var left: String = g.names[g.left_of(ME)]
 	match g.step:
 		"take":
-			_prompt.text = "Take a card"
-			_main.text = "Tap a pile above"
+			_prompt.text = ""
 		"pass":
-			_prompt.text = "Pass a card to %s" % left
-			_main.text = "Tap a card in your hand"
+			_prompt.text = "Step 2: Click to pass a card to %s" % left
 		"discard":
-			_prompt.text = "Discard a card"
-			_main.text = "Tap a card in your hand"
+			_prompt.text = "Step 3: Click to discard one card"
 		"final":
-			_prompt.text = "Final pass to %s" % left
-			_main.text = "Tap a card in your hand"
-	if _selected > 0 and g.step in ["pass", "discard", "final"]:
-		var after := _without(_selected)
-		var change := " · score %d → %d" % [sc["score"], after] if after != sc["score"] else ""
-		_main.text = "Or tap a different card"
-		_prompt.text = {"pass": "Pass a card to %s" % left, "discard": "Discard a card", "final": "Final pass to %s" % left}[g.step] + change
-
-
-## The hand's score line: "Clean!" or its straights.
-func _score_line(sc: Dictionary) -> String:
-	if sc["runs"].is_empty():
-		return "Clean! No straights."
-	var parts: Array = []
-	for r in sc["runs"]:
-		if r["cancelled"]:
-			continue   # your set takes care of it (it shows in gold)
-		var vals: Array = []
-		for k in r["len"]:
-			vals.append(DSState.rank_short(int(r["start"]) + k))
-		parts.append("%s +%d" % ["-".join(vals), r["points"]])
-	if parts.is_empty():
-		return "Score 0"
-	return "Score %d   ·   %s" % [sc["score"], "  ·  ".join(parts)]
+			_prompt.text = "Final pass: click to pass a card to %s" % left
 
 
 ## Your score if you gave up one card of this value.
@@ -275,9 +261,8 @@ func _sync_hand() -> void:
 	var counts := DSState.counts(g.hands[ME])
 	var sc: Dictionary = DSState.score(g.hands[ME])
 	var picking := _my_turn() and g.step in ["pass", "discard", "final"]
-	var columns := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
-	for i in columns.size():
-		var v: int = columns[i]
+	for i in 14:
+		var v: int = i + 1
 		var real := 14 if v == 1 else v
 		var n := int(counts.get(real, 0))
 		var col := _Column.new()
@@ -287,6 +272,7 @@ func _sync_hand() -> void:
 		col.count = n
 		col.low_ace = v == 1
 		col.selected = _selected == real and picking
+		col.fresh = _new_rank == real and n > 0 and v != 1
 		col.is_set = not sc["set"].is_empty() and int(sc["set"]["rank"]) == real
 		col.pickable = picking and n > 0
 		col.name = "Col%d" % v
@@ -316,7 +302,7 @@ func _sync_hand() -> void:
 	_action_button(picking)
 
 
-## The button for the picked stack, right above it: "Pass to Juno" or "Discard".
+## The button for the picked stack, right under it: "Pass to Juno" or "Discard".
 func _action_button(picking: bool) -> void:
 	if not picking or _selected < 0:
 		return
@@ -324,14 +310,14 @@ func _action_button(picking: bool) -> void:
 	var cx := COL_X0 + index * COL_W + (COL_W - 3) / 2.0
 	var w := 236.0
 	var left: String = g.names[g.left_of(ME)]
-	var b := UI.button(("Discard" if g.step == "discard" else "Pass to %s" % left), Vector2(clampf(cx - w / 2, 10, 710 - w), HAND_Y - 82), Vector2(w, 62), UI.ACCENT, 25)
+	var b := UI.button(("Discard" if g.step == "discard" else "Pass to %s" % left), Vector2(clampf(cx - w / 2, 10, 710 - w), HAND_Y + 240), Vector2(w, 62), UI.ACCENT, 25)
 	b.name = "ActionPop"
 	b.add_theme_font_override("font", UI.font(900))
 	b.add_theme_color_override("font_color", Color("#1b2038"))
 	b.pressed.connect(_confirm)
 	_hand.add_child(b)
 	var tip := _Pointer.new()
-	tip.position = Vector2(cx - 12, HAND_Y - 21)
+	tip.position = Vector2(cx - 12, HAND_Y + 226)
 	tip.size = Vector2(24, 14)
 	_hand.add_child(tip)
 	b.pivot_offset = b.size / 2
@@ -346,8 +332,55 @@ func _pick_value(rank: int) -> void:
 		return
 	_selected = -1 if _selected == rank else rank
 	Sfx.play("tap")
-	_sync_prompt()
 	_sync_hand()
+
+
+# ------------------------------------------------------------------ where cards fly
+
+## The spot in your row for a value (Aces land on the high Ace).
+func _col_rect(rank: int) -> Rect2:
+	return Rect2(COL_X0 + (rank - 1) * COL_W, HAND_Y + 30, COL_W - 3, 100)
+
+
+func _chip_rect(p: int) -> Rect2:
+	var chip: _Chip = _chips[p - 1]
+	return Rect2(chip.position + Vector2(18, 15), Vector2(50, 70))
+
+
+func _off_top(p: int) -> Rect2:
+	var chip: _Chip = _chips[p - 1]
+	return Rect2(chip.position.x + chip.size.x / 2 - 30, -200, 60, 84)
+
+
+func _spot(p: int, rank: int) -> Rect2:
+	return _col_rect(rank) if p == ME else _chip_rect(p)
+
+
+## A card flying from one place to another, flipping over on the way if it turns face up
+## (or down). Waits for it to land unless `wait` is false.
+func _fly(card: Dictionary, from: Rect2, to: Rect2, start_down: bool, end_down: bool, wait := true, dur := 0.5) -> void:
+	if _speed <= 0.0:
+		return
+	var v := DSCardView.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.position = from.position
+	v.size = from.size
+	v.pivot_offset = from.size / 2
+	add_child(v)
+	v.setup(card, start_down)
+	var d := dur * _speed
+	var t := v.create_tween().set_parallel()
+	t.tween_property(v, "position", to.position, d).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	t.tween_property(v, "size", to.size, d).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	t.tween_property(v, "pivot_offset", to.size / 2, d)
+	if start_down != end_down:
+		var f := v.create_tween()
+		f.tween_property(v, "scale:x", 0.0, d / 2).set_trans(Tween.TRANS_SINE)
+		f.tween_callback(func(): v.setup(card, end_down))
+		f.tween_property(v, "scale:x", 1.0, d / 2).set_trans(Tween.TRANS_SINE)
+	t.chain().tween_callback(v.queue_free)
+	if wait:
+		await get_tree().create_timer(d).timeout
 
 
 # ------------------------------------------------------------------ your moves
@@ -355,13 +388,21 @@ func _pick_value(rank: int) -> void:
 func _take(from: String) -> void:
 	if not _my_turn() or g.step != "take":
 		return
+	var top := g.top_discard()
 	if not g.take(ME, from):
 		return
 	Sfx.play("draw")
 	var c: Dictionary = g.hands[ME][-1]
-	_say("You took the %s%s." % [DSState.rank_name(c["rank"]), " from the face-up pile" if from == "up" else " from the pile"])
 	_selected = -1
+	_new_rank = int(c["rank"])
+	_animating = true
+	_sync_piles()
+	_note.text = ""
+	await _fly(c if from == "down" else top, PILE_RECT if from == "down" else DISCARD_RECT, _col_rect(_new_rank), from == "down", false)
+	_animating = false
+	_say("You took the %s%s." % [DSState.rank_name(c["rank"]), " from the discard pile" if from == "up" else " from the face-down pile"])
 	_refresh()
+	_flash(_new_rank)
 
 
 func _confirm() -> void:
@@ -373,42 +414,62 @@ func _confirm() -> void:
 	var card := _card_of(ME, _selected)
 	if card.is_empty():
 		return
+	var rank := _selected
+	_selected = -1
 	if g.step == "final":
-		_final_pass(int(card["id"]))
+		_final_pass(card)
 		return
 	if g.step == "pass":
+		var to := g.left_of(ME)
 		g.pass_card(ME, int(card["id"]))
 		Sfx.play("card_play")
-		_say("You passed a %s to %s." % [DSState.rank_name(_selected), g.names[g.left_of(ME)]])
-		_selected = -1
+		if _new_rank == rank and _card_of(ME, rank).is_empty():
+			_new_rank = -1
+		_animating = true
+		_refresh()
+		await _fly(card, _col_rect(rank), _chip_rect(to), false, true)
+		_animating = false
+		_say("You passed a %s to %s." % [DSState.rank_name(rank), g.names[to]])
 		_refresh()
 	elif g.step == "discard":
 		var round_before := g.round
 		var phase_before := g.phase
+		var top_before := g.top_discard()
 		g.discard_card(ME, int(card["id"]))
 		Sfx.play("card_play")
-		_selected = -1
+		_new_rank = -1
+		_animating = true
+		_refresh()
+		_sync_piles(top_before)
+		await _fly(card, _col_rect(rank), DISCARD_RECT, false, false)
+		_animating = false
 		_refresh()
 		_after_turn(round_before, phase_before)
 
 
 ## Everyone passes one card left at once; then hands are scored.
-func _final_pass(my_id: int) -> void:
-	var ids: Array = [my_id]
+func _final_pass(mine: Dictionary) -> void:
+	var cards: Array = [mine]
 	for p in range(1, g.players()):
-		ids.append(g.bot_final_choice(p, float(bots[p]["care"])))
-	var before: Array = g.hands[ME].duplicate()
+		cards.append(_card_by_id(p, g.bot_final_choice(p, float(bots[p]["care"]))))
+	var ids: Array = cards.map(func(c): return int(c["id"]))
 	var phase_before := g.phase
 	if not g.final_pass(ids):
 		return
 	Sfx.play("card_play")
-	_selected = -1
-	var got := _new_card(before, g.hands[ME])
-	if not got.is_empty():
-		_say("Final pass: %s passed you a %s." % [g.names[g.players() - 1], DSState.rank_name(got["rank"])])
+	var got: Dictionary = cards[-1]      # the player on your right passes to you
+	_new_rank = int(got["rank"])
+	_animating = true
 	_refresh()
-	if not got.is_empty():
-		_flash(int(got["rank"]))
+	for p in g.players():
+		var to := g.left_of(p)
+		var c: Dictionary = cards[p]
+		_fly(c, _spot(p, int(c["rank"])), _spot(to, int(c["rank"])), p != ME, to != ME, false)
+	await _wait(0.55)
+	_animating = false
+	_say("Final pass: %s passed you a %s." % [g.names[g.players() - 1], DSState.rank_name(got["rank"])])
+	_refresh()
+	_flash(_new_rank)
 	if g.phase == "over":
 		await _wait(0.9)
 		_show_results()
@@ -421,6 +482,13 @@ func _final_pass(my_id: int) -> void:
 func _card_of(p: int, rank: int) -> Dictionary:
 	for c in g.hands[p]:
 		if int(c["rank"]) == rank:
+			return c
+	return {}
+
+
+func _card_by_id(p: int, id: int) -> Dictionary:
+	for c in g.hands[p]:
+		if int(c["id"]) == id:
 			return c
 	return {}
 
@@ -445,26 +513,46 @@ func _run_bots() -> void:
 		var p := g.turn
 		var round_before := g.round
 		var phase_before := g.phase
+		var care := float(bots[p]["care"])
+		var chip: _Chip = _chips[p - 1]
 		await _wait(0.35)
-		var hand_before: Array = g.hands[ME].duplicate()
-		var moves := g.bot_turn(p, float(bots[p]["care"]))
-		for m in moves:
-			match m["t"]:
-				"take":
-					_chips[p - 1].action = "took the face-up card" if m["from"] == "up" else "took from the pile"
-					Sfx.play("draw")
-				"pass":
-					_chips[p - 1].action = "passed to %s" % ("you" if g.left_of(p) == ME else g.names[g.left_of(p)])
-				"discard":
-					_chips[p - 1].action = "discarded a %s" % DSState.rank_name(g.top_discard()["rank"])
-					Sfx.play("card_play")
+		# Step 1: take. The card slides up and off toward them.
+		var from := g.bot_take_choice(p, care)
+		var top := g.top_discard()
+		g.take(p, from)
+		chip.action = "took the discard" if from == "up" else "took face-down"
+		Sfx.play("draw")
+		_refresh()
+		if from == "up":
+			await _fly(top, DISCARD_RECT, _off_top(p), false, false)
+		else:
+			await _fly({"id": -1, "rank": 2, "suit": "S"}, PILE_RECT, _off_top(p), true, true)
+		await _wait(0.15)
+		# Step 2: pass one to their left (to you: it lands in your row, face up).
+		var to := g.left_of(p)
+		var pc := _card_by_id(p, g.bot_pick(p, care))
+		g.pass_card(p, int(pc["id"]))
+		chip.action = "passed to %s" % ("you" if to == ME else g.names[to])
+		if to == ME:
+			await _fly(pc, _chip_rect(p), _col_rect(int(pc["rank"])), true, false)
+			_new_rank = int(pc["rank"])
+			_say("%s passed you a %s." % [g.names[p], DSState.rank_name(pc["rank"])])
 			_refresh()
-			await _wait(0.3)
-		if g.left_of(p) == ME:
-			var got := _new_card(hand_before, g.hands[ME])
-			if not got.is_empty():
-				_say("%s passed you a %s." % [g.names[p], DSState.rank_name(got["rank"])])
-				_flash(int(got["rank"]))
+			_flash(_new_rank)
+		else:
+			_refresh()
+			await _fly(pc, _chip_rect(p), _chip_rect(to), true, true)
+		await _wait(0.15)
+		# Step 3: discard, face up onto the discard pile.
+		var dc := _card_by_id(p, g.bot_pick(p, care))
+		var top_before := g.top_discard()
+		g.discard_card(p, int(dc["id"]))
+		chip.action = "discarded a %s" % DSState.rank_name(dc["rank"])
+		Sfx.play("card_play")
+		_refresh()
+		_sync_piles(top_before)
+		await _fly(dc, _chip_rect(p), DISCARD_RECT, true, false)
+		_refresh()
 		if g.turn == ME or g.phase == "over":
 			_busy = false
 			if g.step == "final":
@@ -477,16 +565,6 @@ func _run_bots() -> void:
 			return
 	_busy = false
 	_refresh()
-
-
-func _new_card(before: Array, after: Array) -> Dictionary:
-	var ids := {}
-	for c in before:
-		ids[int(c["id"])] = true
-	for c in after:
-		if not ids.has(int(c["id"])):
-			return c
-	return {}
 
 
 func _round_started(round_before: int, phase_before: String) -> void:
@@ -515,6 +593,79 @@ func _flash(rank: int) -> void:
 	var t := col.create_tween()
 	t.tween_property(col, "scale", Vector2(1.18, 1.18), 0.15)
 	t.tween_property(col, "scale", Vector2.ONE, 0.2)
+
+
+# ------------------------------------------------------------------ settings
+
+func _fast_pref() -> bool:
+	var cfg := ConfigFile.new()
+	return cfg.load(PREFS) == OK and bool(cfg.get_value("table", "fast", false))
+
+
+func _show_settings() -> Control:
+	var o := Control.new()
+	o.name = "GameSettings"
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_child(dim)
+	o.add_child(UI.panel(Vector2(40, 300), Vector2(640, 620), UI.PANEL, 24))
+	var h := UI.label("Settings", Vector2(60, 330), Vector2(600, 60), 40, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	h.add_theme_font_override("font", UI.font(900))
+	o.add_child(h)
+	add_child(o)
+	_choice(o, "Sound", ["On", "Off"], "On" if Profile.sound_on else "Off", 430, func(v):
+		Profile.sound_on = v == "On"
+		Sfx.enabled = Profile.sound_on
+		Profile.save_profile())
+	_choice(o, "Cards move", ["Normal", "Fast"], "Fast" if _fast_pref() else "Normal", 540, func(v):
+		var cfg := ConfigFile.new()
+		cfg.load(PREFS)
+		cfg.set_value("table", "fast", v == "Fast")
+		cfg.save(PREFS)
+		if _speed > 0.0:
+			_speed = 0.5 if v == "Fast" else 1.0)
+	var leave := UI.button("Leave game", Vector2(110, 660), Vector2(500, 80), DARK, 28)
+	leave.name = "Leave"
+	leave.pressed.connect(func(): get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))
+	o.add_child(leave)
+	var done := UI.button("Done", Vector2(210, 780), Vector2(300, 90), UI.ACCENT, 32)
+	done.name = "Done"
+	done.add_theme_color_override("font_color", Color("#1b2038"))
+	done.pressed.connect(o.queue_free)
+	o.add_child(done)
+	return o
+
+
+## A row of buttons to pick one value ("Sound: On Off").
+func _choice(parent: Control, label: String, options: Array, current: String, y: float, pick: Callable) -> void:
+	var l := UI.label(label, Vector2(70, y + 14), Vector2(200, 50), 28, UI.TEXT)
+	l.add_theme_font_override("font", UI.font(800))
+	parent.add_child(l)
+	var buttons: Array = []
+	var w := 380.0 / options.size()
+	for i in options.size():
+		var b := UI.button(options[i], Vector2(270 + i * w, y), Vector2(w - 10, 76), DARK, 26)
+		b.name = "%s%s" % [label.replace(" ", ""), options[i]]
+		buttons.append(b)
+		parent.add_child(b)
+	var paint := func(chosen: String):
+		for j in options.size():
+			var on: bool = options[j] == chosen
+			var bb: Button = buttons[j]
+			bb.add_theme_stylebox_override("normal", UI.box(UI.ACCENT if on else DARK, 14))
+			bb.add_theme_stylebox_override("hover", UI.box(UI.ACCENT if on else Color("#3a4580"), 14))
+			bb.add_theme_color_override("font_color", Color("#1b2038") if on else Color.WHITE)
+			bb.add_theme_color_override("font_hover_color", Color("#1b2038") if on else Color.WHITE)
+	for i in options.size():
+		var v: String = options[i]
+		buttons[i].pressed.connect(func():
+			Sfx.play("tap")
+			pick.call(v)
+			paint.call(v))
+	paint.call(current)
 
 
 # ------------------------------------------------------------------ sudden death and results
@@ -615,6 +766,7 @@ class _Column extends Control:
 	var count := 0
 	var low_ace := false
 	var selected := false
+	var fresh := false            # just arrived: highlighted green with a NEW tag
 	var is_set := false
 	var pickable := false
 
@@ -635,8 +787,12 @@ class _Column extends Control:
 		if count == 0:
 			draw_style_box(UI.box(Color(1, 1, 1, 0.04), 8, Color(1, 1, 1, 0.12), 1), card)
 			return
-		var edge := SET_GOLD if is_set else (UI.ACCENT if selected else Color("#d9d2c0"))
-		draw_style_box(UI.box(Color("#fbf7ee") if not low_ace else Color("#d9d3c4"), 8, edge, 4 if (selected or is_set) else 1), card)
+		var edge := SET_GOLD if is_set else (UI.ACCENT if selected else (GREEN if fresh else Color("#d9d2c0")))
+		draw_style_box(UI.box(Color("#fbf7ee") if not low_ace else Color("#d9d3c4"), 8, edge, 4 if (selected or is_set or fresh) else 1), card)
+		if fresh:
+			draw_style_box(UI.box(Color(GREEN, 0.0), 10, GREEN, 3), Rect2(-3, 27, w + 6, 106))
+			draw_style_box(UI.box(GREEN, 6), Rect2(2, 112, w - 4, 16))
+			draw_string(f, Vector2(0, 125), "NEW", HORIZONTAL_ALIGNMENT_CENTER, w, 12, Color.WHITE)
 		# How many you hold: a number and little stacked edges.
 		for k in mini(count - 1, 3):
 			draw_line(Vector2(4, 133 + k * 4), Vector2(w - 4, 133 + k * 4), Color("#fbf7ee", 0.6), 2)
@@ -659,7 +815,6 @@ class _Pointer extends Control:
 class _Chip extends Control:
 	var role := ""
 	var title := ""
-	var cards := 0
 	var active := false
 	var out := false
 	var action := "":
@@ -674,18 +829,24 @@ class _Chip extends Control:
 		for r in SSCards.CHARACTERS:
 			if SSCards.CHARACTERS[r]["role"] == role:
 				rank = r
-		_face = DSCardView.portrait(rank, Vector2(70, 70))
-		_face.position = Vector2(8, 15)
+		var small := size.x < 200
+		_face = DSCardView.portrait(rank, Vector2(48, 48) if small else Vector2(70, 70))
+		_face.position = Vector2(8, 8) if small else Vector2(8, 15)
 		add_child(_face)
 
 	func _draw() -> void:
 		var r := Rect2(Vector2.ZERO, size)
 		draw_style_box(UI.box(Color("#2b2546") if not active else Color("#3d3466"), 16, UI.ACCENT if active else Color(0, 0, 0, 0), 3 if active else 0), r)
 		var f := UI.font(900)
-		var x := 82.0
-		var w := size.x - x - 8
-		draw_string(f, Vector2(x, 44), title, HORIZONTAL_ALIGNMENT_LEFT, w, 26 if size.x > 300 else 21, UI.TEXT)
-		draw_string(UI.font(700), Vector2(x, 76), ("Out of the running" if out else action), HORIZONTAL_ALIGNMENT_LEFT, w, 18 if size.x > 300 else 16, DANGER if out else Color("#9fe3c6"))
+		var what := "Out of the running" if out else action
+		if size.x < 200:      # three opponents: name beside a small portrait, the move below
+			draw_string(f, Vector2(62, 40), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - 66, 19, UI.TEXT)
+			draw_string(UI.font(700), Vector2(8, 84), what, HORIZONTAL_ALIGNMENT_LEFT, size.x - 12, 15, DANGER if out else Color("#9fe3c6"))
+		else:
+			var x := 82.0
+			var w := size.x - x - 8
+			draw_string(f, Vector2(x, 44), title, HORIZONTAL_ALIGNMENT_LEFT, w, 26 if size.x > 300 else 21, UI.TEXT)
+			draw_string(UI.font(700), Vector2(x, 76), what, HORIZONTAL_ALIGNMENT_LEFT, w, 18 if size.x > 300 else 16, DANGER if out else Color("#9fe3c6"))
 		if _face:
 			_face.modulate.a = 0.4 if out else 1.0
 

@@ -160,9 +160,7 @@ func final_pass(ids: Array) -> bool:
 
 ## A computer player's pick for the final pass.
 func bot_final_choice(p: int, care: float) -> int:
-	if rng.randf() < care:
-		return int(best_removal(hands[p])["id"])
-	return int(hands[p][rng.randi_range(0, hands[p].size() - 1)]["id"])
+	return bot_pick(p, care)
 
 
 func _find(p: int, card_id: int) -> Dictionary:
@@ -313,28 +311,34 @@ func scores() -> Array:
 ## Returns the moves it made, in order: [{"t": "take"/"pass"/"discard", ...}].
 func bot_turn(p: int, care: float) -> Array:
 	var moves: Array = []
-	var h: Array = hands[p]
-	var up := top_discard()
-	var from := "down"
-	if not up.is_empty() and rng.randf() < care:
-		var with_up := h.duplicate()
-		with_up.append(up)
-		if best_removal(with_up)["score"] < score(h)["score"]:
-			from = "up"
+	var from := bot_take_choice(p, care)
 	take(p, from)
 	moves.append({"t": "take", "from": from})
-	for t in ["pass", "discard"]:
-		var pick: int
-		if rng.randf() < care:
-			pick = int(best_removal(hands[p])["id"])
-		else:
-			pick = int(hands[p][rng.randi_range(0, hands[p].size() - 1)]["id"])
-		if t == "pass":
-			pass_card(p, pick)
-		else:
-			discard_card(p, pick)
-		moves.append({"t": t, "id": pick})
+	var pass_id := bot_pick(p, care)
+	pass_card(p, pass_id)
+	moves.append({"t": "pass", "id": pass_id})
+	var discard_id := bot_pick(p, care)
+	discard_card(p, discard_id)
+	moves.append({"t": "discard", "id": discard_id})
 	return moves
+
+
+## Where a computer player takes from: "up" if the face-up card would help, else "down".
+func bot_take_choice(p: int, care: float) -> String:
+	var up := top_discard()
+	if not up.is_empty() and rng.randf() < care:
+		var with_up: Array = hands[p].duplicate()
+		with_up.append(up)
+		if best_removal(with_up)["score"] < score(hands[p])["score"]:
+			return "up"
+	return "down"
+
+
+## The card a computer player gives up (to pass or discard).
+func bot_pick(p: int, care: float) -> int:
+	if rng.randf() < care:
+		return int(best_removal(hands[p])["id"])
+	return int(hands[p][rng.randi_range(0, hands[p].size() - 1)]["id"])
 
 
 ## The card whose removal leaves the lowest score (if several are equally safe: a value you hold the most of).
