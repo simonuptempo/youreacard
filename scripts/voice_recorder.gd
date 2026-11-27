@@ -14,7 +14,7 @@ var game := "gem_heist"
 const WAR_CATALOG = preload("res://games/war_and_piece/scripts/war_voice_catalog.gd")
 
 static func prompts(s: String, context: String) -> Array:
-	if context in ["see_saw", "dire_straights"]: return []   # no voice lines in these games
+	if context in ["see_saw", "dire_straights", "yass_queen"]: return []   # no voice lines in these games
 	if context == "war_and_piece" and s != "bouncer":
 		return WAR_CATALOG.CLIPS.filter(func(c): return c.role == s)
 	return Sfx.LINES.get(s, [])

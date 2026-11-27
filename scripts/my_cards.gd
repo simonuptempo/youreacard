@@ -175,11 +175,11 @@ func _icon_button(icon: String, text: String, pos: Vector2, w: float) -> Button:
 ## counterweight. Dire Straights uses the same deck without the counterweight.
 ## Every other game shows the Gem Heist crew and bills.
 func _see_saw() -> bool:
-	return Profile.voice_game in ["see_saw", "dire_straights"]
+	return Profile.voice_game in ["see_saw", "dire_straights", "yass_queen"]
 
 
 func _slots() -> Array:
-	if Profile.voice_game == "dire_straights":
+	if Profile.voice_game in ["dire_straights", "yass_queen"]:
 		return SSCards.slot_order().filter(func(s): return s != SSCards.COUNTERWEIGHT["role"])
 	return SSCards.slot_order() if _see_saw() else SLOTS
 

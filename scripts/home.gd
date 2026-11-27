@@ -10,8 +10,9 @@ const GAMES := [
 	# Dire Straights: playable; lives in games/dire_straights/ and opens its own menu scene.
 	{"id": "dire_straights", "name": "Dire Straights", "tag": "Dodge straights. Give your troubles away.", "ready": true,
 		"scene": "res://games/dire_straights/scenes/main.tscn"},
-	# Yas Queen: being designed; shows on the home screen as coming soon.
-	{"id": "yas_queen", "name": "Yas Queen", "tag": "Win over her supporters. Lure your queen.", "ready": false},
+	# Yass Queen: playable; lives in games/yass_queen/ and opens its own menu scene.
+	{"id": "yass_queen", "name": "Yass Queen", "tag": "Win over her supporters. Lure your queen.", "ready": true,
+		"scene": "res://games/yass_queen/scenes/main.tscn"},
 	{"id": "see_saw", "name": "See Saw", "tag": "One quick look. What did you see?", "ready": true,
 		"scene": "res://games/see_saw/scenes/main.tscn"},
 ]
@@ -152,5 +153,5 @@ class GameArt extends Control:
 
 	func _draw() -> void:
 		# War and Piece and See Saw use their own emblems (the same marks as their menus and card backs).
-		if kind in ["war_and_piece", "see_saw", "dire_straights", "yas_queen"]:
+		if kind in ["war_and_piece", "see_saw", "dire_straights", "yass_queen"]:
 			CardGameEmblem.draw_mark(self, Rect2(Vector2.ZERO, size), kind)

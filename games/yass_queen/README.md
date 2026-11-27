@@ -1,0 +1,17 @@
+# Yass Queen
+
+A You're a Card game for 2-4 players (you against 1-3 computer characters).
+
+- Everyone holds 10 cards. The Queens wait face down in their own pile (two decks, so 8 Queens).
+- **Points in a suit:** your cards of that suit count their value (2-10, J 11, K 13, A 14);
+  every card of the other color costs 1. Your hand and your land both count.
+- **Your turn:** draw two, keep one, give the other to an opponent (it sits face up in their
+  land for good), then discard down to 10.
+- **60+ in a suit:** call a queen instead. Your own queen is crowned, or one in the Court is
+  summoned, or one in a rival's land is lured away (more points in her suit than they have),
+  or you draw from the Queen pile. The right queen wins. A wrong one: keep her (one at a time)
+  or release her to the Court.
+
+Scripts: `yq_state.gd` (rules and computer players), `game.gd` (the table), `main.gd` (menu),
+`yq_play.gd` (opponents and difficulty), `yq_card_view.gd` (cards with the royal back).
+Tests: `sim.gd` (balance, no lost cards), `ui_playthrough.gd` (whole games by tapping).

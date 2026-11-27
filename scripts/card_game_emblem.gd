@@ -16,8 +16,8 @@ static func draw_mark(ci: CanvasItem, rect: Rect2, game: String) -> void:
 	if game == "dire_straights":
 		_draw_dire_straights(ci, origin, sc)
 		return
-	if game == "yas_queen":
-		_draw_yas_queen(ci, origin, sc)
+	if game == "yass_queen":
+		_draw_yass_queen(ci, origin, sc)
 		return
 	if game == "see_saw":
 		ci.draw_set_transform(origin, 0, Vector2.ONE * sc)
@@ -66,8 +66,8 @@ static func _draw_dire_straights(ci: CanvasItem, origin: Vector2, sc: float) -> 
 	ci.draw_set_transform(Vector2.ZERO)
 
 
-## Yas Queen: the Queen of Hearts rising, lifted by two red supporters, crown above her.
-static func _draw_yas_queen(ci: CanvasItem, origin: Vector2, sc: float) -> void:
+## Yass Queen: the Queen of Hearts rising, lifted by two red supporters, crown above her.
+static func _draw_yass_queen(ci: CanvasItem, origin: Vector2, sc: float) -> void:
 	var red := Color("#c8343e")
 	# Her supporters, fanned behind her and lifting her up.
 	var sup := [["9", "trapper", Vector2(48, 104), -0.42], ["10", "locksmith", Vector2(132, 104), 0.42]]

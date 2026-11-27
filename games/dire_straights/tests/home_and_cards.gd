@@ -16,14 +16,14 @@ func run():
 	check(names.has("Gem Heist") and names.has("War and Piece") and names.has("See Saw") and names.has("Dire Straights"), "four games: %s" % [names])
 	var tiles: Array = current_scene.find_children("*", "Button", true, false).filter(func(b): return b.accessibility_name != "")
 	var order: Array = tiles.map(func(b): return b.accessibility_name)
-	check(order == ["Gem Heist", "War and Piece", "Dire Straights", "Yas Queen", "See Saw"], "five games in order: %s" % [order])
+	check(order == ["Gem Heist", "War and Piece", "Dire Straights", "Yass Queen", "See Saw"], "five games in order: %s" % [order])
 	check(tiles[-1].get_global_rect().end.y <= 1210, "the 5th tile fits with a margin (%d)" % tiles[-1].get_global_rect().end.y)
-	check(tiles[3].disabled, "Yas Queen: coming soon")
+	check(not tiles[3].disabled, "Yass Queen: playable")
 	if OS.get_environment("OUT") != "":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(OS.get_environment("OUT").path_join("home.png"))
 		var big := CardGameEmblem.new()
-		big.kind = "yas_queen"
+		big.kind = "yass_queen"
 		big.size = Vector2(540, 450)
 		big.position = Vector2(90, 400)
 		var bg := ColorRect.new()
