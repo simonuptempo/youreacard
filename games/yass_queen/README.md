@@ -2,6 +2,7 @@
 
 A You're a Card game for 2-4 players (you against 1-3 computer characters).
 
+- The Queen of Hearts is you (personalized in My Cards); Diamonds is Nana Bea, Spades Juno, Clubs Amara.
 - Everyone holds 10 cards. The Queens wait face down in their own pile (two decks, so 8 Queens).
 - **Points in a suit:** your cards of that suit count their value (2-10, J 11, K 13, A 14);
   every card of the other color costs 1. Your hand and your land both count.

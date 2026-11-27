@@ -7,7 +7,7 @@ const RULES := [
 	["play", "EVERY TURN: DRAW TWO, KEEP ONE, GIVE ONE", "Draw two cards. [b]Keep one[/b] and [b]give the other[/b] to an opponent. A gift sits face up in their land for good, and counts in their points (for better or worse). Then discard down to 10 cards.", "#ff7aa8"],
 	["check", "60 POINTS: CALL A QUEEN", "With [b]60+ points[/b] in a suit, use your turn to call a queen from the Queen pile. The right queen [b]wins the game[/b].\nThe wrong one? [b]Keep her[/b] (and build for her suit) or [b]release her to the Court[/b], where anyone with 60+ in her suit can summon her.", "#ffb627"],
 	["replay", "LURE HER AWAY", "A queen in someone's land isn't safe. Reach 60 in her suit with [b]more points than they have[/b], call, and she comes to you.", "#e5483d"],
-	["camera", "THE QUEENS ARE YOU", "Every card from [b]2 to Ace[/b] has a character, and the Queens are you. Use these character cards, or personalize them with yourself, your friends and your pets in [b]My Cards[/b].", "#ffce3a"],
+	["camera", "YOU ARE THE QUEEN OF HEARTS", "Every card from [b]2 to Ace[/b] has a character, and the [b]Queen of Hearts[/b] is you. Use these character cards, or personalize them with yourself, your friends and your pets in [b]My Cards[/b].", "#ffce3a"],
 ]
 
 
@@ -32,20 +32,30 @@ func _ready() -> void:
 	var sub := UI.label("a You're a Card game", Vector2(20, 210), Vector2(680, 44), 28, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	sub.add_theme_font_override("font", UI.font(700))
 	add_child(sub)
-	# A fan of the four Queens: which one will rule your land?
-	var ranks := [12, 12, 12, 12]
-	var suits := ["S", "H", "C", "D"]
+	# A fan of the four Queens; the one on top (Hearts) is you, or invites you to add yourself.
+	var suits := ["S", "D", "C", "H"]
 	for i in 4:
 		var v := YQCardView.new()
+		v.name = "Queen" + suits[i]
 		v.size = Vector2(200, 280)
 		v.pivot_offset = Vector2(100, 560)
 		v.position = Vector2(260, 330)
 		v.rotation = deg_to_rad(-21 + i * 14)
-		v.setup({"id": 100 + i, "rank": ranks[i], "suit": suits[i]})
+		v.setup({"id": 100 + i, "rank": 12, "suit": suits[i]})
 		v.mouse_filter = Control.MOUSE_FILTER_STOP
-		var role: String = SSCards.CHARACTERS[ranks[i]]["role"]
-		v.tapped.connect(func(_card): _customize(role))
+		var role: String = v.role()
+		v.tapped.connect(func(_card): _customize("you" if role == "nana" else role))
 		add_child(v)
+		if suits[i] == "H" and not Profile.is_custom("you"):
+			v.pivot_offset = Vector2(100, 560)
+			var pulse := v.create_tween().set_loops()
+			pulse.tween_interval(1.4)
+			pulse.tween_property(v, "modulate", Color(1.15, 1.15, 1.15), 0.35).set_trans(Tween.TRANS_SINE)
+			pulse.tween_property(v, "modulate", Color.WHITE, 0.35).set_trans(Tween.TRANS_SINE)
+			var hint := UI.label("Tap the Queen of Hearts to put yourself on her", Vector2(40, 652), Vector2(640, 32), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+			hint.name = "QueenHint"
+			hint.add_theme_font_override("font", UI.font(700))
+			add_child(hint)
 	var how := UI.label("Win over her supporters. Lure your queen.\nThe right queen wins the game.", Vector2(40, 700), Vector2(640, 100), 26, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	how.add_theme_font_override("font", UI.font(600))
 	add_child(how)
