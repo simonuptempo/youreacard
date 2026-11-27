@@ -1,5 +1,5 @@
 extends SceneTree
-## Yass Queen by tapping: menu, then whole games at 1-3 opponents (draw, keep, give,
+## Yass Queen by tapping: menu, then whole games at 1-3 opponents (draw, give,
 ## discard, call a queen, keep or release a wrong one), results; plus a few animated turns.
 ## Set OUT=<folder> to save screenshots.
 var fails := 0
@@ -70,19 +70,20 @@ func run():
 			check(sc._prompt.text == "Step 1: Draw two cards", "step 1 prompt: " + sc._prompt.text)
 			sc._layer.get_node("Pile").tapped.emit(null)
 			await idle(sc)
-			check(g.step == "keep" and sc._choice.get_node_or_null("Drawn0") != null, "two cards to choose from")
-			if n == 2 and my_turns == 1:
-				await shot("yq-keep")
-			sc._choice.get_node("Drawn%d" % g.bot_keep(0, 1.0)).tapped.emit(null)
-			await idle(sc)
-			check(g.step == "give" and sc._layer.get_node("ChipFrame").visible, "step 3: give, opponents blink")
+			check(g.step == "give" and sc._layer.get_node("HandFrame").visible, "step 2: give, your cards blink")
+			check(sc._prompt.text.begins_with("Step 2: Give one card to"), "step 2 prompt: " + sc._prompt.text)
+			var gv: Array = g.bot_give(0, 1.0)
+			sc._cols.get_node("Card%d" % gv[1]).tapped.emit(null)
+			var gp = sc._cols.get_node_or_null("GivePop%d" % gv[0])
+			check(gp != null, "a Give button per opponent by the card")
 			if n == 2 and my_turns == 1:
 				await shot("yq-give")
-			var to: int = g.bot_give(0, 1.0)
-			sc._chips[to - 1].tapped.emit()
+			if gp == null:
+				break
+			gp.pressed.emit()
 			await idle(sc)
-			if g.step == "discard" and g.turn == 0:
-				check(sc._layer.get_node("HandFrame").visible and sc._prompt.text == "Step 4: Discard one card", "step 4 prompt")
+			while g.step == "discard" and g.turn == 0:
+				check(sc._prompt.text.begins_with("Step 3: Discard"), "step 3 prompt: " + sc._prompt.text)
 				var id: int = g.bot_discard(0, 1.0)
 				sc._cols.get_node("Card%d" % id).tapped.emit(null)
 				var pop = sc._cols.get_node_or_null("DiscardPop")
@@ -93,13 +94,17 @@ func run():
 					break
 				pop.pressed.emit()
 				await idle(sc)
+			if not g.held[0].is_empty():
+				check(sc._layer.get_node("MyQueen").visible, "your kept queen is face up by the piles")
+				if n == 1:
+					await shot("yq-my-queen")
 			if n == 3 and my_turns == 4:
 				await shot("yq-midgame-4p")
 		check(g.phase == "over", "%d-opponent game over (%d turns, %d calls)" % [n, my_turns, calls])
 		await create_timer(0.1).timeout
 		check(sc.get_node_or_null("Results") != null, "results shown")
 		for p in g.players():
-			check(g.hands[p].size() == YQState.HAND or g.hands[p].size() == YQState.HAND + 1, "hand sizes")
+			check(g.hands[p].size() >= YQState.HAND, "hand sizes")
 		await shot("yq-results-%d" % n)
 		print("%d opponents: winner %s by %s after %d of your turns (%d calls, %d wrong queens)" % [n, g.names[g.winner], g.how, my_turns, calls, wrongs])
 	# Animated: a couple of real turns with cards flying.
@@ -112,13 +117,14 @@ func run():
 	for t in 2:
 		s3._layer.get_node("Pile").tapped.emit(null)
 		await idle(s3)
-		s3._choice.get_node("Drawn0").tapped.emit(null)
+		var gv3: Array = g3.bot_give(0, 1.0)
+		s3._cols.get_node("Card%d" % gv3[1]).tapped.emit(null)
+		s3._cols.get_node("GivePop%d" % gv3[0]).pressed.emit()
 		await idle(s3)
-		s3._chips[0].tapped.emit()
-		await idle(s3)
-		if g3.step == "discard":
+		while g3.step == "discard" and g3.turn == 0:
 			s3._cols.get_node("Card%d" % g3.bot_discard(0, 1.0)).tapped.emit(null)
 			s3._cols.get_node("DiscardPop").pressed.emit()
+			await idle(s3)
 		var t0 := Time.get_ticks_msec()
 		var mid := false
 		while (s3._busy or s3._animating or g3.turn != 0) and g3.phase == "play" and Time.get_ticks_msec() - t0 < 30000:

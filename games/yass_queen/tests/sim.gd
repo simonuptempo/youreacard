@@ -23,7 +23,7 @@ func _initialize():
 				guard += 1
 				var total: int = g.stock.size() + g.discard.size() + g.queens.size() + g.court.size()
 				for p in n:
-					total += g.hands[p].size() + g.lands[p].size() + (0 if g.held[p].is_empty() else 1)
+					total += g.hands[p].size() + (0 if g.held[p].is_empty() else 1)
 				if total != YQState.decks_for(n) * 52 and g.phase == "play":
 					problems += 1
 			if guard >= 2000:

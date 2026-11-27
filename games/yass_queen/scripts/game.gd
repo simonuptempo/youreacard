@@ -1,7 +1,8 @@
 extends Control
 ## The Yass Queen table: you (seat 0) against 1-3 computer characters.
-## Your turn: draw two, keep one, give the other to an opponent, discard down to 10.
+## Your turn: draw two, give any one card to an opponent, discard down to 10.
 ## With 60+ points in a suit you can call a queen instead. The right queen wins.
+## A queen someone keeps sits face up in front of them (yours: "Your queen", by the piles).
 ## Every step is guided: a blinking frame around what to tap and a prompt saying what to do.
 
 const DARK := Color("#2f3866")
@@ -10,16 +11,16 @@ const DANGER := Color("#e5483d")
 const GOLD := Color("#ffc83d")
 const PINK := Color("#ff7aa8")
 const ME := 0
-const DRAW_RECT := Rect2(40, 268, 132, 185)
-const QUEEN_RECT := Rect2(206, 268, 132, 185)
-const COURT_POS := Vector2(372, 268)
+const DRAW_RECT := Rect2(24, 268, 132, 185)
+const QUEEN_RECT := Rect2(170, 268, 132, 185)
+const COURT_POS := Vector2(316, 268)
+const COURT_W := 236.0
+const MINE_RECT := Rect2(564, 268, 132, 185)   # your queen, face up
 const METER_Y := 560.0
 const COL_Y := 660.0
 const COL_W := 170.0
 const CARD := Vector2(156, 218)
 const STACK := 46.0
-const CHOICE_Y := 250.0
-const PICK := Vector2(150, 210)     # the two drawn cards
 const PREFS := "user://yq_preferences.cfg"
 
 var g: YQState
@@ -30,9 +31,9 @@ var _chips: Array = []
 var _prompt: Label
 var _sub: Label
 var _top: Label
-var _choice: Control          # the two drawn cards
-var _selected := -1           # the id of the card picked to discard
-var _new_id := -1             # the card you just got (highlighted)
+var _selected := -1           # the id of the card picked (to give or discard)
+var _new_ids: Array = []      # cards you just drew (highlighted NEW)
+var _from := {}               # id -> who gave it to you (since your last draw)
 var _busy := false            # the computer is playing
 var _animating := false
 var _speed := 1.0
@@ -117,18 +118,26 @@ func _build() -> void:
 	var court := Control.new()
 	court.name = "Court"
 	court.position = COURT_POS
-	court.size = Vector2(320, 185)
+	court.size = Vector2(COURT_W, 185)
 	court.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(court)
-	for k in 3:
-		var l := UI.label("", Vector2(DRAW_RECT.position.x - 20 + k * 166, 458), Vector2(172 if k < 2 else 330, 28), 19, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-		l.name = ["PileLabel", "QueenLabel", "CourtLabel"][k]
+	var slot := Panel.new()
+	slot.position = MINE_RECT.position
+	slot.size = MINE_RECT.size
+	slot.add_theme_stylebox_override("panel", UI.box(Color(1, 1, 1, 0.04), 12, Color(GOLD, 0.35), 2))
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(slot)
+	var mine := YQCardView.new()
+	mine.name = "MyQueen"
+	mine.position = MINE_RECT.position
+	mine.size = MINE_RECT.size
+	mine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(mine)
+	var centers := [DRAW_RECT.get_center().x, QUEEN_RECT.get_center().x, COURT_POS.x + COURT_W / 2, MINE_RECT.get_center().x]
+	for k in 4:
+		var l := UI.label("", Vector2(centers[k] - 90, 458), Vector2(180, 28), 19, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		l.name = ["PileLabel", "QueenLabel", "CourtLabel", "MineLabel"][k]
 		_layer.add_child(l)
-	_choice = Control.new()
-	_choice.name = "Choice"
-	_choice.size = Vector2(720, 1280)
-	_choice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_choice)
 	_prompt = UI.label("", Vector2(14, 490), Vector2(692, 40), 27, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
 	_prompt.name = "Prompt"
 	_prompt.add_theme_font_override("font", UI.font(900))
@@ -170,7 +179,6 @@ func _refresh() -> void:
 		var chip: _Chip = _chips[i]
 		chip.title = g.names[p]
 		chip.active = g.turn == p and g.phase == "play"
-		chip.land = g.lands[p]
 		chip.queen = g.held[p]
 		chip.pickable = _my_turn() and g.step == "give"
 		chip.queue_redraw()
@@ -178,11 +186,15 @@ func _refresh() -> void:
 	(_layer.get_node("QueenLabel") as Label).text = "Queen pile (%d)" % g.queens.size()
 	(_layer.get_node("QueenPile") as Control).visible = not g.queens.is_empty()
 	(_layer.get_node("CourtLabel") as Label).text = "The Court" if not g.court.is_empty() else "The Court (empty)"
+	var mq: YQCardView = _layer.get_node("MyQueen")
+	mq.visible = not g.held[ME].is_empty()
+	if mq.visible:
+		mq.setup(g.held[ME])
+	(_layer.get_node("MineLabel") as Label).text = "Your queen" if mq.visible else "Your queen (none)"
 	_sync_court()
 	_sync_frames()
 	_sync_prompt()
 	_sync_cols()
-	_sync_choice()
 
 
 func _sync_court() -> void:
@@ -190,11 +202,13 @@ func _sync_court() -> void:
 	for c in court.get_children():
 		court.remove_child(c)
 		c.queue_free()
-	for i in g.court.size():
+	var n := g.court.size()
+	var step := 0.0 if n <= 1 else minf(100.0, (COURT_W - 92.0) / (n - 1))
+	for i in n:
 		var v := YQCardView.new()
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.size = Vector2(92, 128)
-		v.position = Vector2(8 + (i % 4) * 54 if g.court.size() > 3 else 8 + i * 100, 28 + (i / 4) * 30)
+		v.position = Vector2(i * step + (COURT_W - 92 - step * (n - 1)) / 2.0, 28)
 		court.add_child(v)
 		v.setup(g.court[i])
 
@@ -204,8 +218,8 @@ func _sync_frames() -> void:
 	var calling := mine and g.step == "start" and g.can_call(ME)
 	(_layer.get_node("DrawFrame") as Control).visible = mine and g.step == "start" and not calling
 	(_layer.get_node("QueenFrame") as Control).visible = calling
-	(_layer.get_node("ChipFrame") as Control).visible = mine and g.step == "give"
-	(_layer.get_node("HandFrame") as Control).visible = mine and g.step == "discard"
+	(_layer.get_node("ChipFrame") as Control).visible = false
+	(_layer.get_node("HandFrame") as Control).visible = mine and g.step in ["give", "discard"]
 
 
 func _sync_prompt() -> void:
@@ -225,20 +239,18 @@ func _sync_prompt() -> void:
 		"start":
 			if g.can_call(ME):
 				var ready: Array = g.ready_suits(ME)
-				_prompt.text = "60+ in %s! Tap the Queen pile to call a queen" % YQState.suit_name(ready[0])
+				_prompt.text = "%d+ in %s! Tap the Queen pile to call a queen" % [YQState.TARGET, YQState.suit_name(ready[0])]
 				_sub.text = _call_hint()
 			else:
 				_prompt.text = "Step 1: Draw two cards"
-				_sub.text = "Get to 60 points in a suit, then call her queen."
-		"keep":
-			_prompt.text = "Step 2: Keep one"
-			_sub.text = "The other one goes to an opponent."
+				_sub.text = "Get to %d points in a suit, then call her queen." % YQState.TARGET
 		"give":
-			_prompt.text = "Step 3: Give this card to an opponent" if g.players() > 2 else "Step 3: Give this card to %s" % g.names[1]
-			_sub.text = "It sits in their land for good and counts in their points."
+			_prompt.text = "Step 2: Give one card to an opponent" if g.players() > 2 else "Step 2: Give one card to %s" % g.names[1]
+			_sub.text = "Any card from your hand. It goes into their hand."
 		"discard":
-			_prompt.text = "Step 4: Discard one card"
-			_sub.text = "Gifts in your land stay put."
+			var n := g.to_discard(ME)
+			_prompt.text = "Step 3: Discard %s" % ("one card" if n == 1 else "%d cards" % n)
+			_sub.text = "Down to 10 cards."
 
 
 ## What calling would do now.
@@ -263,7 +275,7 @@ func _sync_cols() -> void:
 	for c in _cols.get_children():
 		_cols.remove_child(c)
 		c.queue_free()
-	var picking := _my_turn() and g.step == "discard"
+	var picking := _my_turn() and g.step in ["give", "discard"]
 	for i in 4:
 		var suit: String = YQState.SUITS[i]
 		var x := 24.0 + i * COL_W
@@ -276,49 +288,62 @@ func _sync_cols() -> void:
 		m.building = g.target(ME) == suit
 		m.queen = not g.held[ME].is_empty() and g.held[ME]["suit"] == suit
 		_cols.add_child(m)
-		var mine: Array = g.hands[ME].filter(func(c): return c["suit"] == suit)
-		mine.sort_custom(func(a, b): return int(a["rank"]) > int(b["rank"]))
-		var gifts: Array = g.lands[ME].filter(func(c): return c["suit"] == suit)
-		var all: Array = mine + gifts
+		var all: Array = g.hands[ME].filter(func(c): return c["suit"] == suit)
+		all.sort_custom(func(a, b): return int(a["rank"]) > int(b["rank"]))
 		var step := STACK if all.size() <= 10 else (1260.0 - COL_Y - CARD.y) / maxf(1.0, all.size() - 1)
 		for k in all.size():
 			var c: Dictionary = all[k]
+			var id := int(c["id"])
 			var v := YQCardView.new()
-			v.name = "Card%d" % int(c["id"])
+			v.name = "Card%d" % id
 			v.position = Vector2(x + 3, COL_Y + k * step)
 			v.size = CARD
 			_cols.add_child(v)
 			v.setup(c)
-			var is_gift := k >= mine.size()
-			v.selected = int(c["id"]) == _selected and picking
-			v.glow = int(c["id"]) == _new_id
-			if is_gift:
+			v.selected = id == _selected and picking
+			v.glow = id in _new_ids or _from.has(id)
+			if id in _new_ids or _from.has(id):
 				var tag := _Tag.new()
-				tag.text = "GIFT"
-				tag.color = PINK
-				tag.position = Vector2(CARD.x - 58, 4)
-				tag.size = Vector2(52, 20)
+				tag.text = "NEW" if id in _new_ids else "FROM " + str(_from[id]).to_upper()
+				tag.color = GREEN if id in _new_ids else PINK
+				var tw := 52.0 if id in _new_ids else minf(CARD.x - 10, 40.0 + tag.text.length() * 8.0)
+				tag.position = Vector2(CARD.x - tw - 6, 4)
+				tag.size = Vector2(tw, 20)
 				v.add_child(tag)
-			else:
-				v.tapped.connect(func(_v): _pick(int(c["id"])))
-	_discard_button(picking)
+			v.tapped.connect(func(_v): _pick(id))
+	_action_pop(picking)
 
 
-func _discard_button(picking: bool) -> void:
+## The buttons by the picked card: "Give to Mei" (one per opponent) or "Discard".
+func _action_pop(picking: bool) -> void:
 	if not picking or _selected < 0:
 		return
 	var v: Control = _cols.get_node_or_null("Card%d" % _selected)
 	if v == null:
 		return
-	var b := UI.button("Discard", Vector2(clampf(v.position.x - 20, 10, 710 - 196), minf(v.position.y + 60, 1190)), Vector2(196, 62), UI.ACCENT, 26)
-	b.name = "DiscardPop"
-	b.add_theme_font_override("font", UI.font(900))
-	b.add_theme_color_override("font_color", Color("#1b2038"))
-	b.pressed.connect(_discard)
-	_cols.add_child(b)
-	b.pivot_offset = b.size / 2
-	b.scale = Vector2(0.85, 0.85)
-	b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var labels: Array = []
+	if g.step == "give":
+		for p in range(1, g.players()):
+			labels.append(["Give to %s" % g.names[p], p])
+	else:
+		labels.append(["Discard", -1])
+	var h := 60.0
+	var w := 220.0
+	var top := minf(v.position.y + 58, 1272 - labels.size() * (h + 8))
+	for i in labels.size():
+		var b := UI.button(labels[i][0], Vector2(clampf(v.position.x + CARD.x / 2 - w / 2, 10, 710 - w), top + i * (h + 8)), Vector2(w, h), UI.ACCENT, 24)
+		b.name = "GivePop%d" % labels[i][1] if g.step == "give" else "DiscardPop"
+		b.add_theme_font_override("font", UI.font(900))
+		b.add_theme_color_override("font_color", Color("#1b2038"))
+		var to: int = labels[i][1]
+		if to > 0:
+			b.pressed.connect(_give_to.bind(to))
+		else:
+			b.pressed.connect(_discard)
+		_cols.add_child(b)
+		b.pivot_offset = b.size / 2
+		b.scale = Vector2(0.85, 0.85)
+		b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## Where a card of this suit lands in your columns.
@@ -333,46 +358,7 @@ func _chip_rect(p: int) -> Rect2:
 
 
 func _court_rect() -> Rect2:
-	return Rect2(COURT_POS + Vector2(8 + mini(g.court.size(), 3) * 100, 28), Vector2(92, 128))
-
-
-# ------------------------------------------------------------------ the two drawn cards
-
-func _pick_rect(i: int, n := 2) -> Rect2:
-	return Rect2(Vector2(360 - (n * (PICK.x + 30) - 30) / 2.0 + i * (PICK.x + 30), CHOICE_Y + 6), PICK)
-
-func _sync_choice() -> void:
-	for c in _choice.get_children():
-		_choice.remove_child(c)
-		c.queue_free()
-	var mine := g.turn == ME and g.phase == "play" and not _busy
-	if not mine or not g.step in ["keep", "give"]:
-		return
-	var dim := ColorRect.new()
-	dim.color = Color(0.08, 0.05, 0.12, 0.82)
-	dim.position = Vector2(0, CHOICE_Y)
-	dim.size = Vector2(720, 300)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	_choice.add_child(dim)
-	var cards: Array = g.drawn if g.step == "keep" else [g.gift]
-	for i in cards.size():
-		var v := YQCardView.new()
-		v.name = "Drawn%d" % i
-		var r := _pick_rect(i, cards.size())
-		v.size = r.size
-		v.position = r.position
-		_choice.add_child(v)
-		v.setup(cards[i])
-		v.glow = g.step == "keep" and not _animating
-		if g.step == "keep":
-			v.tapped.connect(func(_v): _keep(i))
-	if g.step == "keep":
-		for i in 2:
-			var c: Dictionary = g.drawn[i]
-			var gain := YQState.points(g.hands[ME] + g.lands[ME] + [c], g.target(ME)) - g.points_of(ME, g.target(ME))
-			var r2 := _pick_rect(i)
-			var l := UI.label("%+d %s" % [gain, YQState.suit_name(g.target(ME))], Vector2(r2.position.x - 20, r2.end.y + 2), Vector2(r2.size.x + 40, 26), 18, GREEN if gain > 0 else UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-			_choice.add_child(l)
+	return Rect2(COURT_POS + Vector2(COURT_W / 2 - 46, 28), Vector2(92, 128))
 
 
 # ------------------------------------------------------------------ your moves
@@ -386,52 +372,44 @@ func _draw_cards() -> void:
 			_show_results()
 		return
 	Sfx.play("draw")
+	_from = {}
+	_new_ids = g.drawn.map(func(c): return int(c["id"]))
+	var cards: Array = g.drawn.duplicate()
 	_animating = true
 	_sync_frames()
 	for k in 2:
-		_fly(g.drawn[k], DRAW_RECT, _pick_rect(k), true, false, false)
-	await _wait(0.5)
+		_fly(cards[k], DRAW_RECT, _col_rect(cards[k]["suit"]), true, false, false, 0.5 + k * 0.12)
+	if _speed > 0.0:
+		await get_tree().create_timer(0.62 * _speed).timeout
 	_animating = false
 	_refresh()
-
-
-func _keep(i: int) -> void:
-	if not _my_turn() or g.step != "keep":
-		return
-	var c: Dictionary = g.drawn[i]
-	var from := _pick_rect(i)
-	g.keep(ME, i)
-	Sfx.play("card_play")
-	_new_id = int(c["id"])
-	_animating = true
-	_refresh()
-	await _fly(c, from, _col_rect(c["suit"]), false, false)
-	_animating = false
-	_refresh()
-
-
-func _give_to(p: int) -> void:
-	if not _my_turn() or g.step != "give":
-		return
-	var c: Dictionary = g.gift
-	g.give(ME, p)
-	Sfx.play("card_play")
-	_animating = true
-	_refresh()
-	await _fly(c, _pick_rect(0, 1), _chip_rect(p), false, false)
-	_animating = false
-	_say("You gave %s the %s of %s." % [g.names[p], YQState.rank_name(c["rank"]), YQState.suit_name(c["suit"])])
-	_refresh()
-	if g.turn != ME:
-		_run_bots()
 
 
 func _pick(id: int) -> void:
-	if not _my_turn() or g.step != "discard":
+	if not _my_turn() or not g.step in ["give", "discard"]:
 		return
 	_selected = -1 if _selected == id else id
 	Sfx.play("tap")
 	_sync_cols()
+
+
+func _give_to(p: int) -> void:
+	if not _my_turn() or g.step != "give" or _selected < 0:
+		return
+	var v: Control = _cols.get_node_or_null("Card%d" % _selected)
+	var from := Rect2(v.position, v.size) if v else DRAW_RECT
+	var c := g._card(ME, _selected)
+	g.give(ME, p, _selected)
+	_selected = -1
+	Sfx.play("card_play")
+	_animating = true
+	_refresh()
+	await _fly(c, from, _chip_rect(p), false, true)
+	_animating = false
+	_say("You gave %s the %s of %s." % [g.names[p], YQState.rank_name(c["rank"]), YQState.suit_name(c["suit"])])
+	_refresh()
+	if g.turn != ME:
+		_end_my_turn()
 
 
 func _discard() -> void:
@@ -439,18 +417,21 @@ func _discard() -> void:
 		return
 	var v: Control = _cols.get_node_or_null("Card%d" % _selected)
 	var from := Rect2(v.position, v.size) if v else DRAW_RECT
-	var card := {}
-	for c in g.hands[ME]:
-		if int(c["id"]) == _selected:
-			card = c
+	var card := g._card(ME, _selected)
 	g.discard_card(ME, _selected)
 	_selected = -1
-	_new_id = -1
 	Sfx.play("card_play")
 	_animating = true
 	_refresh()
 	await _fly(card, from, Rect2(DRAW_RECT.position + Vector2(30, 40), Vector2(70, 98)), false, false)
 	_animating = false
+	_refresh()
+	if g.turn != ME:
+		_end_my_turn()
+
+
+func _end_my_turn() -> void:
+	_new_ids = []
 	_refresh()
 	_run_bots()
 
@@ -459,6 +440,8 @@ func _call() -> void:
 	if not _my_turn() or not g.can_call(ME):
 		return
 	_selected = -1
+	_new_ids = []
+	_from = {}
 	var r := g.call_queen(ME)
 	Sfx.play("draw")
 	_animating = true
@@ -469,6 +452,8 @@ func _call() -> void:
 		from = Rect2(COURT_POS + Vector2(8, 28), Vector2(92, 128))
 	elif how == "lured":
 		from = _chip_rect(int(r["from"]))
+	elif how == "crowned":
+		from = MINE_RECT
 	await _reveal(r["queen"], from, how == "" or how == "drawn")
 	_animating = false
 	if r["result"] == "win":
@@ -497,22 +482,24 @@ func _wrong_queen(q: Dictionary) -> void:
 	o.add_child(t)
 	var ready: Array = g.ready_suits(ME)
 	var mine := YQState.suit_name(ready[0]) if not ready.is_empty() else ""
-	o.add_child(UI.label("…but your 60 is in %s. You have %d in %s." % [mine, g.points_of(ME, q["suit"]), YQState.suit_name(q["suit"])], Vector2(40, 520), Vector2(640, 70), 24, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	o.add_child(UI.label("…but your points are in %s. You have %d in %s." % [mine, g.points_of(ME, q["suit"]), YQState.suit_name(q["suit"])], Vector2(40, 520), Vector2(640, 70), 24, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
 	var keep := UI.button("Keep her", Vector2(80, 620), Vector2(560, 90), UI.ACCENT, 32)
 	keep.name = "KeepQueen"
 	keep.add_theme_color_override("font_color", Color("#1b2038"))
 	o.add_child(keep)
-	o.add_child(UI.label("She rules your land once you reach 60 in %s. Others can lure her away." % YQState.suit_name(q["suit"]), Vector2(70, 716), Vector2(580, 60), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	o.add_child(UI.label("She sits face up in front of you, and rules once you reach %d in %s. Others can lure her away." % [YQState.TARGET, YQState.suit_name(q["suit"])], Vector2(70, 716), Vector2(580, 60), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var rel := UI.button("Release her to the Court", Vector2(80, 800), Vector2(560, 90), DARK, 30)
 	rel.name = "ReleaseQueen"
 	o.add_child(rel)
-	o.add_child(UI.label("Anyone with 60 in %s can summon her from there." % YQState.suit_name(q["suit"]), Vector2(70, 896), Vector2(580, 60), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
+	o.add_child(UI.label("Anyone with %d in %s can summon her from there." % [YQState.TARGET, YQState.suit_name(q["suit"])], Vector2(70, 896), Vector2(580, 60), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var pick := func(k: bool):
 		o.queue_free()
 		g.queen_choice(ME, k)
 		Sfx.play("card_play")
-		_say(("You kept the Queen of %s." if k else "You released the Queen of %s to the Court.") % YQState.suit_name(q["suit"]))
+		_say(("You kept the Queen of %s. She sits face up by the piles, where everyone can see her." if k else "You released the Queen of %s to the Court.") % YQState.suit_name(q["suit"]))
 		_refresh()
+		if k:
+			await _fly(q, Rect2(255, 250, 210, 294), MINE_RECT, false, false)
 		_run_bots()
 	keep.pressed.connect(pick.bind(true))
 	rel.pressed.connect(pick.bind(false))
@@ -537,7 +524,7 @@ func _run_bots() -> void:
 			if how == "summoned":
 				from = Rect2(COURT_POS + Vector2(8, 28), Vector2(92, 128))
 			elif how == "lured":
-				from = _col_rect(r["queen"]["suit"]) if int(r["from"]) == ME else _chip_rect(int(r["from"]))
+				from = MINE_RECT if int(r["from"]) == ME else _chip_rect(int(r["from"]))
 			_say("%s calls a queen…" % g.names[p])
 			await _reveal(r["queen"], from, how == "" or how == "drawn")
 			if r["result"] == "win":
@@ -560,19 +547,25 @@ func _run_bots() -> void:
 		_refresh()
 		_fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT, _chip_rect(p), true, true, false)
 		await _fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT.grow(-6), _chip_rect(p), true, true, true, 0.5)
-		g.keep(p, g.bot_keep(p, care))
-		var c: Dictionary = g.gift
-		var to := g.bot_give(p, care)
-		g.give(p, to)
+		var gv: Array = g.bot_give(p, care)
+		var to: int = gv[0]
+		var c := g._card(p, gv[1])
+		g.give(p, to, gv[1])
 		chip.action = "gave %s a card" % ("you" if to == ME else g.names[to])
 		Sfx.play("card_play")
-		var target := _col_rect(c["suit"]) if to == ME else _chip_rect(to)
-		await _fly(c, _chip_rect(p), target, true, false)
 		if to == ME:
-			_new_id = int(c["id"])
-		_say("%s gave %s the %s of %s." % [g.names[p], "you" if to == ME else g.names[to], YQState.rank_name(c["rank"]), YQState.suit_name(c["suit"])])
-		if g.step == "discard":
+			await _fly(c, _chip_rect(p), _col_rect(c["suit"]), true, false)
+			_from[int(c["id"])] = g.names[p]
+			_say("%s gave you the %s of %s." % [g.names[p], YQState.rank_name(c["rank"]), YQState.suit_name(c["suit"])])
+		else:
+			await _fly(c, _chip_rect(p), _chip_rect(to), true, true)
+			_say("%s gave %s a card." % [g.names[p], g.names[to]])
+		var n := 0
+		while g.step == "discard" and g.turn == p:
 			g.discard_card(p, g.bot_discard(p, care))
+			n += 1
+		if n > 0:
+			chip.action += ", discarded %d" % n
 		_refresh()
 	_busy = false
 	_refresh()
@@ -616,7 +609,7 @@ func _show_results() -> void:
 		"lured":
 			line = "%s lured the Queen of %s away!" % [who, suit]
 		"crowned":
-			line = "%s reached 60 in %s, and the Queen of %s rules!" % [who, suit, suit]
+			line = "%s reached %d in %s, and the Queen of %s rules!" % [who, YQState.TARGET, suit, suit]
 		_:
 			line = "Out of cards! %s had the most points in one suit." % who
 	o.add_child(UI.label(line, Vector2(40, 468), Vector2(640, 70), 25, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
@@ -771,7 +764,6 @@ class _Chip extends Control:
 	var action := ""
 	var active := false
 	var pickable := false
-	var land: Array = []
 	var queen := {}
 	var _face: Control
 
@@ -796,18 +788,15 @@ class _Chip extends Control:
 		var f := UI.font(900)
 		draw_string(f, Vector2(68, 32), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - 72, 22 if size.x > 200 else 19, UI.TEXT)
 		draw_string(UI.font(700), Vector2(68, 56), action, HORIZONTAL_ALIGNMENT_LEFT, size.x - 72, 16, Color("#9fe3c6"))
-		# Their land: the queen (if any) and the gifts they've been given.
-		var x := 8.0
-		var items: Array = ([queen] if not queen.is_empty() else []) + land
-		var step := minf(34.0, (size.x - 16 - 30) / maxf(1.0, items.size() - 1))
-		for i in items.size():
-			var c: Dictionary = items[i]
-			var r := Rect2(x + i * step, 72, 30, 56)
-			var is_q := i == 0 and not queen.is_empty()
-			draw_style_box(UI.box(Color("#fbf7ee"), 5, GOLD if is_q else Color("#d9d2c0"), 3 if is_q else 1), r)
-			var col := Color("#c8343e") if YQState.color(c["suit"]) == "R" else Color("#1e2233")
-			draw_string(f, Vector2(r.position.x, r.position.y + 24), YQState.rank_short(int(c["rank"])), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, col)
-			SSCardView.suit_on(self, c["suit"], Vector2(r.position.x + 15, r.position.y + 40), 7, col)
+		# Their queen, face up for all to see.
+		if not queen.is_empty():
+			var r := Rect2(8, 70, 40, 58)
+			draw_style_box(UI.box(Color("#fbf7ee"), 6, GOLD, 3), r)
+			var col := Color("#c8343e") if YQState.color(queen["suit"]) == "R" else Color("#1e2233")
+			draw_string(f, Vector2(r.position.x, r.position.y + 25), "Q", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 19, col)
+			SSCardView.suit_on(self, queen["suit"], Vector2(r.position.x + 20, r.position.y + 42), 8, col)
+			draw_string(UI.font(800), Vector2(56, 98), "has the Queen", HORIZONTAL_ALIGNMENT_LEFT, size.x - 60, 15, GOLD)
+			draw_string(UI.font(800), Vector2(56, 118), "of " + YQState.suit_name(queen["suit"]), HORIZONTAL_ALIGNMENT_LEFT, size.x - 60, 15, GOLD)
 
 
 ## One suit: its symbol, your points, and a bar toward 60.
@@ -827,7 +816,7 @@ class _Meter extends Control:
 		var col := Color("#e5483d") if YQState.color(suit) == "R" else Color("#eae6f2")
 		SSCardView.suit_on(self, suit, Vector2(24, 30), 13, col)
 		draw_string(UI.font(900), Vector2(44, 44), str(points), HORIZONTAL_ALIGNMENT_LEFT, 80, 32, GOLD if done else UI.TEXT)
-		draw_string(UI.font(700), Vector2(size.x - 52, 42), "/60", HORIZONTAL_ALIGNMENT_RIGHT, 44, 16, UI.MUTED)
+		draw_string(UI.font(700), Vector2(size.x - 52, 42), "/%d" % YQState.TARGET, HORIZONTAL_ALIGNMENT_RIGHT, 44, 16, UI.MUTED)
 		var bar := Rect2(10, 58, size.x - 20, 16)
 		draw_style_box(UI.box(Color(1, 1, 1, 0.08), 8), bar)
 		var fill := clampf(float(points) / YQState.TARGET, 0.0, 1.0)

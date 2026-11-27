@@ -3,11 +3,10 @@ extends RefCounted
 ## Yass Queen rules (no UI). Seat 0 is you.
 ##
 ## Everyone holds 10 cards. The Queens wait face down in their own pile.
-## Your turn: either DRAW (two cards, keep one, give the other to an opponent, where it
-## sits face up in their land for good, then discard down to 10), or, once you have
-## TARGET points in a suit, CALL A QUEEN.
+## Your turn: either DRAW (two cards into your hand, give any one card to an opponent,
+## then discard down to 10), or, once you have TARGET points in a suit, CALL A QUEEN.
 ## Points in a suit: the values of your cards in that suit (2-10, J 11, K 13, A 14),
-## minus 1 for every card of the other color. Your hand and your land both count.
+## minus 1 for every card of the other color.
 ## Calling: your queen (if you hold her) is crowned, or one waiting in the Court is
 ## summoned, or one in a rival's land is lured away (you have more points in her suit),
 ## or you draw from the Queen pile. The right queen wins. A wrong one you keep (one at a
@@ -19,18 +18,16 @@ const SUITS := ["S", "H", "D", "C"]
 
 var names: Array = []
 var hands: Array = []        # per player: [{id, rank, suit}]
-var lands: Array = []        # gifts, face up, can't be discarded
 var held: Array = []         # per player: the queen in their land, or {}
 var queens: Array = []       # the face-down Queen pile (last = top)
 var court: Array = []        # released queens, face up
 var stock: Array = []
 var discard: Array = []
-var drawn: Array = []        # the two cards being chosen from
-var gift := {}               # the card waiting to be given
+var drawn: Array = []        # the two cards just drawn (for the table to show)
 var pending := {}            # a wrong queen waiting for "keep or release"
 var turn := 0
 var turns := 0
-var step := "start"          # start, keep, give, discard, queen
+var step := "start"          # start, give, discard, queen
 var phase := "play"          # play, over
 var winner := -1
 var how := ""                # crowned, summoned, lured, drawn, most points
@@ -56,7 +53,6 @@ func setup(player_names: Array, seed := 0) -> YQState:
 	_shuffle(queens)
 	for p in players():
 		hands.append([])
-		lands.append([])
 		held.append({})
 	for i in HAND:
 		for p in players():
@@ -68,9 +64,9 @@ func players() -> int:
 	return names.size()
 
 
-## Two decks for four players, so the draw pile lasts.
-static func decks_for(n: int) -> int:
-	return 1 if n <= 1 else 2
+## One deck (so one of each Queen) for 2-4 players.
+static func decks_for(_n: int) -> int:
+	return 1
 
 
 static func color(suit: String) -> String:
@@ -101,7 +97,7 @@ static func points(cards: Array, suit: String) -> int:
 
 
 func points_of(p: int, suit: String) -> int:
-	return points(hands[p] + lands[p], suit)
+	return points(hands[p], suit)
 
 
 func best_suit(p: int) -> String:
@@ -200,7 +196,7 @@ func queen_choice(p: int, keep: bool) -> void:
 	_end_turn()
 
 
-## Draw two cards to choose from.
+## Draw two cards into your hand.
 func draw_two(p: int) -> bool:
 	if phase != "play" or turn != p or step != "start":
 		return false
@@ -212,41 +208,55 @@ func draw_two(p: int) -> bool:
 		_end_by_points()
 		return false
 	drawn = [stock.pop_back(), stock.pop_back()]
-	step = "keep"
+	hands[p].append_array(drawn)
+	step = "give"
 	return true
 
 
-func keep(p: int, index: int) -> void:
-	if step != "keep" or turn != p:
+## Give any card from your hand to an opponent (it goes into their hand).
+func give(p: int, to: int, id: int) -> void:
+	if step != "give" or turn != p or to == p or to < 0 or to >= players():
 		return
-	hands[p].append(drawn[index])
-	gift = drawn[1 - index]
-	drawn = []
-	step = "give"
-
-
-func give(p: int, to: int) -> void:
-	if step != "give" or turn != p or to == p:
+	var c := _card(p, id)
+	if c.is_empty():
 		return
-	lands[to].append(gift)
-	events.append({"t": "gift", "p": p, "to": to, "card": gift})
-	gift = {}
-	if hands[p].size() > HAND:
-		step = "discard"
-	else:
-		_end_turn()
+	hands[p].erase(c)
+	hands[to].append(c)
+	events.append({"t": "gift", "p": p, "to": to, "card": c})
+	_after_change(p)
 
 
+## Discard one card; you keep discarding until you're down to 10.
 func discard_card(p: int, id: int) -> void:
 	if step != "discard" or turn != p:
 		return
+	var c := _card(p, id)
+	if c.is_empty():
+		return
+	hands[p].erase(c)
+	discard.append(c)
+	events.append({"t": "discard", "p": p, "card": c})
+	_after_change(p)
+
+
+## How many more cards this player has to discard.
+func to_discard(p: int) -> int:
+	return maxi(0, hands[p].size() - HAND)
+
+
+func _after_change(p: int) -> void:
+	if hands[p].size() > HAND:
+		step = "discard"
+	else:
+		drawn = []
+		_end_turn()
+
+
+func _card(p: int, id: int) -> Dictionary:
 	for c in hands[p]:
 		if int(c["id"]) == id:
-			hands[p].erase(c)
-			discard.append(c)
-			events.append({"t": "discard", "p": p, "card": c})
-			_end_turn()
-			return
+			return c
+	return {}
 
 
 func _end_turn() -> void:
@@ -280,32 +290,33 @@ func _shuffle(a: Array) -> void:
 
 # ------------------------------------------------------------------ computer players
 
-## Which of the two drawn cards to keep.
-func bot_keep(p: int, care: float) -> int:
-	if rng.randf() > care:
-		return rng.randi_range(0, 1)
-	var t := target(p)
-	var a := points(hands[p] + lands[p] + [drawn[0]], t)
-	var b := points(hands[p] + lands[p] + [drawn[1]], t)
-	if a == b:
-		return 0 if int(drawn[0]["rank"]) >= int(drawn[1]["rank"]) else 1
-	return 0 if a > b else 1
+## What a card is worth to a player building `t`: the more it helps, the higher.
+static func worth(c: Dictionary, t: String) -> int:
+	if c["suit"] == t:
+		return 100 + int(c["rank"])
+	if color(c["suit"]) != color(t):
+		return -1
+	return 0
 
 
-## Who gets the gift: whoever it helps least (and, among those, the leader).
-func bot_give(p: int, care: float) -> int:
+## The gift: [who gets it, which card]. A card I don't need, to whoever it helps least.
+func bot_give(p: int, care: float) -> Array:
 	var others: Array = range(players()).filter(func(j): return j != p)
 	if rng.randf() > care:
-		return others[rng.randi_range(0, others.size() - 1)]
-	var best: int = others[0]
+		return [others[rng.randi_range(0, others.size() - 1)], int(hands[p][rng.randi_range(0, hands[p].size() - 1)]["id"])]
+	var t := target(p)
+	var best := [others[0], int(hands[p][0]["id"])]
 	var best_key := INF
-	for j in others:
-		var t := target(j)
-		var helps := points(hands[j] + lands[j] + [gift], t) - points_of(j, t)
-		var key := helps * 100.0 - points_of(j, t)
-		if key < best_key:
-			best_key = key
-			best = j
+	for c in hands[p]:
+		var mine := worth(c, t)
+		if mine >= 100:
+			continue          # never give away my own suit
+		for j in others:
+			var theirs := worth(c, target(j))
+			var key := float(theirs) * 3.0 + float(mine) - float(points_of(j, target(j))) * 0.01 - int(c["rank"]) * 0.001
+			if key < best_key:
+				best_key = key
+				best = [j, int(c["id"])]
 	return best
 
 
@@ -324,10 +335,22 @@ func bot_discard(p: int, care: float) -> int:
 			key = int(c["rank"]) - 100        # the other color costs a point: out first
 		else:
 			key = int(c["rank"])
+		# keep a strong second suit as a fallback (a wrong queen might want it)
+		if c["suit"] != t and c["suit"] == _second_suit(p):
+			key += 20
 		if key < best_key:
 			best_key = key
 			best = c
 	return int(best["id"])
+
+
+func _second_suit(p: int) -> String:
+	var t := target(p)
+	var best := ""
+	for s2 in SUITS:
+		if s2 != t and (best == "" or points_of(p, s2) > points_of(p, best)):
+			best = s2
+	return best
 
 
 ## Keep a wrong queen if her suit is nearly as strong as the one being built.
@@ -351,10 +374,9 @@ func bot_turn(p: int, care: float) -> Array:
 		return moves
 	if not draw_two(p):
 		return moves
-	keep(p, bot_keep(p, care))
-	var to := bot_give(p, care)
-	give(p, to)
-	moves.append({"t": "give", "to": to})
-	if step == "discard":
+	var gv := bot_give(p, care)
+	give(p, gv[0], gv[1])
+	moves.append({"t": "give", "to": gv[0], "id": gv[1]})
+	while step == "discard" and turn == p:
 		discard_card(p, bot_discard(p, care))
 	return moves

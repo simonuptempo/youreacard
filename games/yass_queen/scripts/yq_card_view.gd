@@ -13,6 +13,11 @@ func _init() -> void:
 		SSCardView._ss_art["nana"] = load("res://art/role-you.png")   # Nana Bea, See Saw's queen
 
 
+func _draw_back(r: Rect2, rad: int) -> void:
+	draw_style_box(UI.box(Color("#4a1f3d"), rad, Color("#b0779c"), 3), r)
+	CardGameEmblem.draw_mark(self, Rect2(r.size.x * 0.06, r.size.y * 0.24, r.size.x * 0.88, r.size.y * 0.52), "yass_queen")
+
+
 func role() -> String:
 	if not card.is_empty() and int(card.get("rank", 0)) == 12 and not is_counterweight():
 		return QUEENS.get(str(card.get("suit", "H")), "you")
