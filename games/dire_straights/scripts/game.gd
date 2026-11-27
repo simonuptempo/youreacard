@@ -773,8 +773,13 @@ class _Column extends Control:
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 
+	## A phone reports each tap twice (a touch, then a mouse click made from it), which
+	## picked a stack and instantly un-picked it. Take one: the click, or the touch when
+	## clicks aren't made from touches.
 	func _gui_input(e: InputEvent) -> void:
-		if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed):
+		var click: bool = e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT
+		var touch: bool = e is InputEventScreenTouch and e.pressed and not ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch", true)
+		if click or touch:
 			tapped.emit()
 			accept_event()
 
