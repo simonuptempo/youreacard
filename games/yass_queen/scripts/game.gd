@@ -133,6 +133,20 @@ func _build() -> void:
 	mine.size = MINE_RECT.size
 	mine.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(mine)
+	var safe := Panel.new()
+	safe.name = "QueenSafe"
+	safe.position = Vector2(MINE_RECT.position.x - 16, MINE_RECT.end.y - 56)
+	safe.size = Vector2(MINE_RECT.size.x + 26, 72)
+	safe.add_theme_stylebox_override("panel", UI.box(Color("#2b2546", 0.94), 10, GOLD, 2))
+	safe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe.visible = false
+	_layer.add_child(safe)
+	var safe_l := UI.label("", Vector2(4, 2), Vector2(safe.size.x - 8, 68), 14, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	safe_l.name = "Text"
+	safe_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	safe_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	safe_l.add_theme_font_override("font", UI.font(800))
+	safe.add_child(safe_l)
 	var centers := [DRAW_RECT.get_center().x, QUEEN_RECT.get_center().x, COURT_POS.x + COURT_W / 2, MINE_RECT.get_center().x]
 	for k in 4:
 		var l := UI.label("", Vector2(centers[k] - 90, 458), Vector2(180, 28), 19, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
@@ -190,7 +204,14 @@ func _refresh() -> void:
 	mq.visible = not g.held[ME].is_empty()
 	if mq.visible:
 		mq.setup(g.held[ME])
-	(_layer.get_node("MineLabel") as Label).text = "Your queen" if mq.visible else "Your queen (none)"
+	(_layer.get_node("MineLabel") as Label).text = "" if mq.visible else "Your queen (none)"
+	# How safe she is: a rival needs 60+ in her suit and more than you.
+	var safe: Control = _layer.get_node("QueenSafe")
+	safe.visible = mq.visible
+	if mq.visible:
+		var qs: String = g.held[ME]["suit"]
+		var mine_pts := g.points_of(ME, qs)
+		(safe.get_node("Text") as Label).text = ("Safe unless someone with %d+ passes your %d in %s" % [YQState.TARGET, mine_pts, YQState.suit_name(qs)]) if mine_pts > 0 else ("Safe unless someone reaches %d in %s" % [YQState.TARGET, YQState.suit_name(qs)])
 	_sync_court()
 	_sync_frames()
 	_sync_prompt()

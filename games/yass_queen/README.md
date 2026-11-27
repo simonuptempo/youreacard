@@ -13,6 +13,8 @@ A You're a Card game for 2-4 players (you against 1-3 computer characters).
   or you draw from the Queen pile. The right queen wins. A wrong one: keep her face up (one at a time)
   or release her to the Court.
 
+Each suit has only 92 points in the deck, so holding enough of a queen's suit makes her safe.
+
 Scripts: `yq_state.gd` (rules and computer players), `game.gd` (the table), `main.gd` (menu),
 `yq_play.gd` (opponents and difficulty), `yq_card_view.gd` (cards with the royal back).
 Tests: `sim.gd` (balance, no lost cards), `ui_playthrough.gd` (whole games by tapping).

@@ -96,6 +96,8 @@ func run():
 				await idle(sc)
 			if not g.held[0].is_empty():
 				check(sc._layer.get_node("MyQueen").visible, "your kept queen is face up by the piles")
+				var safe_t: String = sc._layer.get_node("QueenSafe/Text").text
+				check(sc._layer.get_node("QueenSafe").visible and safe_t.begins_with("Safe unless someone"), "how safe your queen is: " + safe_t)
 				if n == 1:
 					await shot("yq-my-queen")
 			if n == 3 and my_turns == 4:

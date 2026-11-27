@@ -6,7 +6,7 @@ const RULES := [
 	["reference", "POINTS", "In a suit, your cards count their value: [b]2-10[/b], [b]J = 11[/b], [b]K = 13[/b], [b]A = 14[/b].\nEvery card of the [b]other color[/b] costs 1 point. The other suit of the same color counts 0.\nThe meters above your cards do the math.", "#7cdbca"],
 	["play", "EVERY TURN: DRAW TWO, GIVE ONE, DISCARD", "Draw two cards. [b]Give any one card[/b] from your hand to an opponent: it goes into their hand. Then [b]discard down to 10[/b] cards.", "#ff7aa8"],
 	["check", "60 POINTS: CALL A QUEEN", "With [b]60+ points[/b] in a suit, use your turn to call a queen from the Queen pile. The right queen [b]wins the game[/b].\nThe wrong one? [b]Keep her[/b] face up in front of you (and build for her suit) or [b]release her to the Court[/b], where anyone with 60+ in her suit can summon her.", "#ffb627"],
-	["replay", "LURE HER AWAY", "A queen in someone's land isn't safe. Reach 60 in her suit with [b]more points than they have[/b], call, and she comes to you.", "#e5483d"],
+	["replay", "LURE HER AWAY", "A queen in someone's land isn't safe. Reach 60 in her suit with [b]more points than they have[/b], call, and she comes to you.\nEach suit has only [b]92 points[/b]. Hold enough of her suit and nobody can take her.", "#e5483d"],
 	["camera", "YOU ARE THE QUEEN OF HEARTS", "Every card from [b]2 to Ace[/b] has a character, and the [b]Queen of Hearts[/b] is you. Use these character cards, or personalize them with yourself, your friends and your pets in [b]My Cards[/b].", "#ffce3a"],
 ]
 
