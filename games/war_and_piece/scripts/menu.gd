@@ -91,7 +91,7 @@ func _ready() -> void:
 	var help := UI.button("How to Play", Vector2(368, y), Vector2(242, 82), Color("#2f3866"), 28)
 	help.name = "HowToPlay"
 	help.add_theme_font_override("font", UI.font(800))
-	help.pressed.connect(show_rules)
+	help.pressed.connect(func(): get_tree().change_scene_to_file("res://games/war_and_piece/scenes/tutorial.tscn"))
 	add_child(help)
 	add_child(UI.label("Use these character cards, or personalize them with yourself, your friends and your pets!", Vector2(60, y + 100), Vector2(600, 70), 21, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# Back to the You're a Card home screen.

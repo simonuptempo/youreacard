@@ -95,7 +95,8 @@ func _ready() -> void:
 	add_child(challenge)
 	var rules := UI.button("How to Play", Vector2(368, 1070), Vector2(242, 84), Color("#2f3866"), 30)
 	rules.add_theme_font_override("font", UI.font(800))
-	rules.pressed.connect(show_rules)
+	rules.name = "HowToPlay"
+	rules.pressed.connect(func(): get_tree().change_scene_to_file("res://games/see_saw/scenes/tutorial.tscn"))
 	add_child(rules)
 	var customize := UI.button("My Cards", Vector2(110, 1070), Vector2(242, 84), Color("#7a4fd6"), 30)
 	customize.name = "MyCards"

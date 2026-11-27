@@ -100,7 +100,7 @@ func _ready() -> void:
 	var help := UI.button("How to Play", Vector2(368, y), Vector2(242, 82), Color("#2f3866"), 28)
 	help.name = "Rules"
 	help.add_theme_font_override("font", UI.font(800))
-	help.pressed.connect(func(): rules_overlay(self))
+	help.pressed.connect(func(): get_tree().change_scene_to_file("res://games/yass_queen/scenes/tutorial.tscn"))
 	add_child(help)
 	add_child(UI.label(FOOTER, Vector2(60, y + 100), Vector2(600, 70), 21, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	# Back to the You're a Card home screen.
