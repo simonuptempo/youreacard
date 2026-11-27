@@ -10,11 +10,13 @@ const GAMES := [
 	# Dire Straights: playable; lives in games/dire_straights/ and opens its own menu scene.
 	{"id": "dire_straights", "name": "Dire Straights", "tag": "Dodge straights. Give your troubles away.", "ready": true,
 		"scene": "res://games/dire_straights/scenes/main.tscn"},
+	# Yas Queen: being designed; shows on the home screen as coming soon.
+	{"id": "yas_queen", "name": "Yas Queen", "tag": "Win over her supporters. Lure your queen.", "ready": false},
 	{"id": "see_saw", "name": "See Saw", "tag": "One quick look. What did you see?", "ready": true,
 		"scene": "res://games/see_saw/scenes/main.tscn"},
 ]
-const TILE_H := 140.0     # four games fit on the screen
-const TILE_GAP := 12.0
+const TILE_H := 122.0     # five games fit on the screen
+const TILE_GAP := 10.0
 
 
 func _ready() -> void:
@@ -56,12 +58,12 @@ func _ready() -> void:
 
 	var hello := "Hi, %s!" % Profile.display_name if Profile.display_name != "" else ""
 	add_child(UI.label(hello, Vector2(24, 34), Vector2(560, 50), 26, UI.MUTED))
-	add_child(Art.logo(Vector2(160, 96), Vector2(400, 175)))
+	add_child(Art.logo(Vector2(175, 88), Vector2(370, 156)))
 
 	# Your card, which stars in every game
 	var card := CardView.new()
-	card.position = Vector2(285, 280)
-	card.size = Vector2(150, 210)
+	card.position = Vector2(296, 252)
+	card.size = Vector2(128, 180)
 	add_child(card)
 	card.setup(Profile.me_card(), Profile.me_face())
 	card.placeholder = Profile.me_placeholder()
@@ -77,15 +79,15 @@ func _ready() -> void:
 		Profile.creator_return = "home"
 		Profile.go("my_cards"))
 	var under := "Tap to put yourself on a card" if card.placeholder else "You star in every game"
-	var ul := UI.label(under, Vector2(40, 500), Vector2(640, 32), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	var ul := UI.label(under, Vector2(40, 438), Vector2(640, 30), 19, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	ul.add_theme_font_override("font", UI.font(700))
 	add_child(ul)
 
-	var pick := UI.label("Pick a game", Vector2(40, 544), Vector2(640, 44), 30, UI.TEXT)
+	var pick := UI.label("Pick a game", Vector2(40, 474), Vector2(640, 44), 30, UI.TEXT)
 	pick.add_theme_font_override("font", UI.font(900))
 	add_child(pick)
 	for i in GAMES.size():
-		_tile(GAMES[i], Vector2(28, 594 + i * (TILE_H + TILE_GAP)))
+		_tile(GAMES[i], Vector2(28, 524 + i * (TILE_H + TILE_GAP)))
 
 
 func _tile(game: Dictionary, pos: Vector2) -> void:
@@ -112,12 +114,12 @@ func _tile(game: Dictionary, pos: Vector2) -> void:
 	art.kind = game["id"]
 	art.position = Vector2(14, 8)
 	art.size = Vector2(156, TILE_H - 16)
-	art.modulate.a = 1.0 if ready else 0.55
+	art.modulate.a = 1.0 if ready else 0.85
 	b.add_child(art)
-	var name := UI.label(game["name"], Vector2(186, 10), Vector2(466, 48), 34, UI.ACCENT if ready else UI.TEXT)
+	var name := UI.label(game["name"], Vector2(186, 8), Vector2(466, 44), 32, UI.ACCENT if ready else UI.TEXT)
 	name.add_theme_font_override("font", UI.font(900))
 	b.add_child(name)
-	var tag := UI.label(game["tag"], Vector2(186, 56), Vector2(466, 32), 20, UI.MUTED)
+	var tag := UI.label(game["tag"], Vector2(186, 50), Vector2(466, 30), 19, UI.MUTED)
 	tag.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	tag.add_theme_font_override("font", UI.font(600))
 	b.add_child(tag)
@@ -126,7 +128,7 @@ func _tile(game: Dictionary, pos: Vector2) -> void:
 		status = "Continue your game"
 	if ready and game["id"] == "war_and_piece" and WarSave.has_game():  # War and Piece: a game in progress
 		status = "Continue your game"
-	var st := UI.label(status + ("  ›" if ready else ""), Vector2(186, 96), Vector2(466, 32), 21, Color("#3cb97a") if ready else Color("#8890b0"))
+	var st := UI.label(status + ("  ›" if ready else ""), Vector2(186, 82), Vector2(466, 30), 20, Color("#3cb97a") if ready else Color("#8890b0"))
 	st.add_theme_font_override("font", UI.font(800))
 	b.add_child(st)
 
@@ -150,5 +152,5 @@ class GameArt extends Control:
 
 	func _draw() -> void:
 		# War and Piece and See Saw use their own emblems (the same marks as their menus and card backs).
-		if kind in ["war_and_piece", "see_saw", "dire_straights"]:
+		if kind in ["war_and_piece", "see_saw", "dire_straights", "yas_queen"]:
 			CardGameEmblem.draw_mark(self, Rect2(Vector2.ZERO, size), kind)

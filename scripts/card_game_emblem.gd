@@ -16,6 +16,9 @@ static func draw_mark(ci: CanvasItem, rect: Rect2, game: String) -> void:
 	if game == "dire_straights":
 		_draw_dire_straights(ci, origin, sc)
 		return
+	if game == "yas_queen":
+		_draw_yas_queen(ci, origin, sc)
+		return
 	if game == "see_saw":
 		ci.draw_set_transform(origin, 0, Vector2.ONE * sc)
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(75, 144), Vector2(90, 116), Vector2(105, 144)]), Color("#3cb371"))
@@ -61,3 +64,57 @@ static func _draw_dire_straights(ci: CanvasItem, origin: Vector2, sc: float) -> 
 			ci.draw_texture_rect(tex, Rect2(-20, -16, 40, 40), false)
 		ci.draw_string(UI.font(900), Vector2(-24, -19), ranks[i], HORIZONTAL_ALIGNMENT_LEFT, 40, 16, Color("#c8343e") if reds[i] else Color("#1e2233"))
 	ci.draw_set_transform(Vector2.ZERO)
+
+
+## Yas Queen: the Queen of Hearts rising, lifted by two red supporters, crown above her.
+static func _draw_yas_queen(ci: CanvasItem, origin: Vector2, sc: float) -> void:
+	var red := Color("#c8343e")
+	# Her supporters, fanned behind her and lifting her up.
+	var sup := [["9", "trapper", Vector2(48, 104), -0.42], ["10", "locksmith", Vector2(132, 104), 0.42]]
+	for s in sup:
+		ci.draw_set_transform(origin + (s[2] as Vector2) * sc, s[3], Vector2.ONE * sc)
+		ci.draw_style_box(UI.box(Color(0, 0, 0, 0.28), 8), Rect2(-22, -29, 48, 66))
+		ci.draw_style_box(UI.box(Color("#fbf7ee"), 8, Color("#d9d2c0"), 2), Rect2(-25, -33, 50, 68))
+		var tex := _tex(s[1])
+		if tex:
+			ci.draw_texture_rect(tex, Rect2(-18, -14, 36, 36), false)
+		ci.draw_string(UI.font(900), Vector2(-22, -16), s[0], HORIZONTAL_ALIGNMENT_LEFT, 40, 15, red)
+	# The Queen, standing tall in a gold frame.
+	ci.draw_set_transform(origin + Vector2(90, 94) * sc, 0, Vector2.ONE * sc)
+	ci.draw_style_box(UI.box(Color(0, 0, 0, 0.3), 10), Rect2(-31, -41, 68, 92))
+	ci.draw_style_box(UI.box(Color("#fbf7ee"), 10, Color("#ffc83d"), 4), Rect2(-35, -46, 70, 96))
+	var q := _tex("you")
+	if q:
+		ci.draw_texture_rect(q, Rect2(-28, -22, 56, 56), false)
+	ci.draw_string(UI.font(900), Vector2(-30, -26), "Q", HORIZONTAL_ALIGNMENT_LEFT, 30, 19, red)
+	_heart(ci, Vector2(0, 42), 5.5, red)
+	# Her crown, settling onto the card.
+	var crown := _tex("crown")
+	if crown:
+		ci.draw_set_transform(origin + Vector2(94, 27) * sc, 0.08, Vector2.ONE * sc)
+		ci.draw_texture_rect(crown, Rect2(-36, -36, 72, 72), false)
+	# A little sparkle.
+	ci.draw_set_transform(origin, 0, Vector2.ONE * sc)
+	for st in [[Vector2(30, 34), 7.0], [Vector2(152, 28), 9.0], [Vector2(160, 62), 5.0]]:
+		_sparkle(ci, st[0], st[1], Color("#ffd75e"))
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+static func _tex(role: String) -> Texture2D:
+	if not _textures.has(role):
+		_textures[role] = load("res://art/treasure-crown.png") if role == "crown" else load("res://art/role-%s.png" % role)
+	return _textures[role]
+
+
+static func _heart(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	ci.draw_circle(c + Vector2(-r * 0.5, -r * 0.2), r * 0.56, col)
+	ci.draw_circle(c + Vector2(r * 0.5, -r * 0.2), r * 0.56, col)
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 1.04, 0), c + Vector2(r * 1.04, 0), c + Vector2(0, r * 1.1)]), col)
+
+
+static func _sparkle(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for k in 8:
+		var a := k * TAU / 8.0 - PI / 2
+		pts.append(c + Vector2(cos(a), sin(a)) * (r if k % 2 == 0 else r * 0.28))
+	ci.draw_colored_polygon(pts, col)

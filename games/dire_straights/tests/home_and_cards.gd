@@ -1,5 +1,5 @@
 extends SceneTree
-## Dire Straights from the home screen: the 4th tile opens its menu; My Cards shows the
+## Dire Straights from the home screen: the 3rd tile opens its menu; My Cards shows the
 ## See Saw characters 2 to Ace (no counterweight); Back returns to the Dire Straights menu.
 var fails := 0
 func _initialize(): run.call_deferred()
@@ -14,6 +14,28 @@ func run():
 	await create_timer(0.4).timeout
 	var names: Array = current_scene.find_children("*", "Button", true, false).map(func(b): return b.accessibility_name).filter(func(n): return n != "")
 	check(names.has("Gem Heist") and names.has("War and Piece") and names.has("See Saw") and names.has("Dire Straights"), "four games: %s" % [names])
+	var tiles: Array = current_scene.find_children("*", "Button", true, false).filter(func(b): return b.accessibility_name != "")
+	var order: Array = tiles.map(func(b): return b.accessibility_name)
+	check(order == ["Gem Heist", "War and Piece", "Dire Straights", "Yas Queen", "See Saw"], "five games in order: %s" % [order])
+	check(tiles[-1].get_global_rect().end.y <= 1210, "the 5th tile fits with a margin (%d)" % tiles[-1].get_global_rect().end.y)
+	check(tiles[3].disabled, "Yas Queen: coming soon")
+	if OS.get_environment("OUT") != "":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("OUT").path_join("home.png"))
+		var big := CardGameEmblem.new()
+		big.kind = "yas_queen"
+		big.size = Vector2(540, 450)
+		big.position = Vector2(90, 400)
+		var bg := ColorRect.new()
+		bg.color = Color("#1d1830")
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		current_scene.add_child(bg)
+		current_scene.add_child(big)
+		await create_timer(0.2).timeout
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(OS.get_environment("OUT").path_join("yq-logo.png"))
+		bg.queue_free()
+		big.queue_free()
 	var tile: Button = current_scene.find_children("*", "Button", true, false).filter(func(b): return b.accessibility_name == "Dire Straights")[0]
 	check(tile.get_global_rect().end.y <= 1280, "the 4th tile fits on screen (%d)" % tile.get_global_rect().end.y)
 	tile.pressed.emit()
