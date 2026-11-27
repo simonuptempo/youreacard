@@ -265,6 +265,9 @@ func _sync_prompt() -> void:
 			else:
 				_prompt.text = "Step 1: Draw two cards"
 				_sub.text = "Get to %d points in a suit, then call her queen." % YQState.TARGET
+				var spent: Array = g.ready_suits(ME).filter(func(x): return x in g.used[ME])
+				if not spent.is_empty():
+					_sub.text = "%s already had its draw. Reach %d in another suit, or drop below %d and climb back." % [YQState.suit_name(spent[0]), YQState.TARGET, YQState.TARGET]
 		"give":
 			_prompt.text = "Step 2: Give one card to an opponent" if g.players() > 2 else "Step 2: Give one card to %s" % g.names[1]
 			_sub.text = "Any card from your hand. It goes into their hand."
@@ -308,6 +311,7 @@ func _sync_cols() -> void:
 		m.points = g.points_of(ME, suit)
 		m.building = g.target(ME) == suit
 		m.queen = not g.held[ME].is_empty() and g.held[ME]["suit"] == suit
+		m.used = suit in g.used[ME]
 		_cols.add_child(m)
 		var all: Array = g.hands[ME].filter(func(c): return c["suit"] == suit)
 		all.sort_custom(func(a, b): return int(a["rank"]) > int(b["rank"]))
@@ -558,7 +562,7 @@ func _run_bots() -> void:
 			var q: Dictionary = r["queen"]
 			g.queen_choice(p, keep)
 			chip.action = "kept a queen" if keep else "released a queen"
-			_say("The Queen of %s wasn't the one. %s %s, and can try again next turn." % [YQState.suit_name(q["suit"]), g.names[p], "keeps her" if keep else "releases her to the Court"])
+			_say("The Queen of %s wasn't the one. %s %s." % [YQState.suit_name(q["suit"]), g.names[p], "keeps her" if keep else "releases her to the Court"])
 			await _fly(q, Rect2(255, 250, 210, 294), _chip_rect(p) if keep else _court_rect(), false, false)
 			_refresh()
 			continue
@@ -827,6 +831,7 @@ class _Meter extends Control:
 	var points := 0
 	var building := false
 	var queen := false
+	var used := false         # this suit already had its draw from the Queen pile
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -846,6 +851,8 @@ class _Meter extends Control:
 			draw_style_box(UI.box(GOLD if done else Color("#9b7fd6"), 8), Rect2(bar.position, Vector2(maxf(16, bar.size.x * fill), bar.size.y)))
 		if queen:
 			draw_string(UI.font(900), Vector2(0, 86), "YOUR QUEEN", HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, GOLD)
+		elif used:
+			draw_string(UI.font(900), Vector2(0, 86), "DRAW USED", HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, UI.MUTED)
 
 
 class _Tag extends Control:

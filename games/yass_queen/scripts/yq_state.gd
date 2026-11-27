@@ -7,6 +7,8 @@ extends RefCounted
 ## then discard down to 10), or, once you have TARGET points in a suit, CALL A QUEEN.
 ## Points in a suit: the values of your cards in that suit (2-10, J 11, K 13, A 14),
 ## minus 1 for every card of the other color.
+## Each climb past 60 in a suit earns one draw from the Queen pile; to draw again, reach 60
+## in another suit (or drop below 60 in that one and climb back).
 ## Calling: your queen (if you hold her) is crowned, or one waiting in the Court is
 ## summoned, or one in a rival's land is lured away (you have more points in her suit),
 ## or you draw from the Queen pile. The right queen wins. A wrong one you keep (one at a
@@ -19,6 +21,7 @@ const SUITS := ["S", "H", "D", "C"]
 var names: Array = []
 var hands: Array = []        # per player: [{id, rank, suit}]
 var held: Array = []         # per player: the queen in their land, or {}
+var used: Array = []         # per player: suits already used to draw a queen (until they dip below 60)
 var queens: Array = []       # the face-down Queen pile (last = top)
 var court: Array = []        # released queens, face up
 var stock: Array = []
@@ -54,6 +57,7 @@ func setup(player_names: Array, seed := 0) -> YQState:
 	for p in players():
 		hands.append([])
 		held.append({})
+		used.append([])
 	for i in HAND:
 		for p in players():
 			hands[p].append(stock.pop_back())
@@ -108,23 +112,40 @@ func best_suit(p: int) -> String:
 	return best
 
 
-## The suit a player is building: their queen's, or their best.
+## The suit a player is building: their queen's, or their best one not yet used for a draw.
 func target(p: int) -> String:
-	return str(held[p]["suit"]) if not held[p].is_empty() else best_suit(p)
+	if not held[p].is_empty():
+		return str(held[p]["suit"])
+	var best := ""
+	for s2 in SUITS:
+		if s2 in used[p]:
+			continue
+		if best == "" or points_of(p, s2) > points_of(p, best):
+			best = s2
+	return best if best != "" else best_suit(p)
 
 
 func ready_suits(p: int) -> Array:
 	return SUITS.filter(func(s): return points_of(p, s) >= TARGET)
 
 
+## Suits at 60+ that haven't been used for a draw yet: each climb past 60 earns one draw.
+func fresh_suits(p: int) -> Array:
+	return ready_suits(p).filter(func(s): return not s in used[p])
+
+
+## A suit that drops below 60 can be used again once it climbs back.
+func _recharge(p: int) -> void:
+	used[p] = used[p].filter(func(s): return points_of(p, s) >= TARGET)
+
+
 ## Can this player call a queen now (60+ in a suit, and a queen to be had)?
 func can_call(p: int) -> bool:
 	if phase != "play" or turn != p or step != "start":
 		return false
-	var ready := ready_suits(p)
-	if ready.is_empty():
-		return false
-	return not queens.is_empty() or not _sure_win(p).is_empty()
+	if not _sure_win(p).is_empty():
+		return true
+	return not queens.is_empty() and not fresh_suits(p).is_empty()
 
 
 ## A queen this player can claim outright: [where, suit, from] or [].
@@ -168,6 +189,8 @@ func call_queen(p: int) -> Dictionary:
 		events.append({"t": sure[0], "p": p, "queen": q, "from": sure[2]})
 		return {"result": "win", "queen": q, "how": sure[0], "from": sure[2]}
 	var q2: Dictionary = queens.pop_back()
+	for s3 in fresh_suits(p):
+		used[p].append(s3)
 	if q2["suit"] in ready_suits(p):
 		if not held[p].is_empty():
 			court.append(held[p])
@@ -209,6 +232,7 @@ func draw_two(p: int) -> bool:
 		return false
 	drawn = [stock.pop_back(), stock.pop_back()]
 	hands[p].append_array(drawn)
+	_recharge(p)
 	step = "give"
 	return true
 
@@ -222,6 +246,8 @@ func give(p: int, to: int, id: int) -> void:
 		return
 	hands[p].erase(c)
 	hands[to].append(c)
+	_recharge(p)
+	_recharge(to)
 	events.append({"t": "gift", "p": p, "to": to, "card": c})
 	_after_change(p)
 
@@ -235,6 +261,7 @@ func discard_card(p: int, id: int) -> void:
 		return
 	hands[p].erase(c)
 	discard.append(c)
+	_recharge(p)
 	events.append({"t": "discard", "p": p, "card": c})
 	_after_change(p)
 
@@ -357,8 +384,9 @@ func _second_suit(p: int) -> String:
 func bot_keep_queen(p: int, care: float) -> bool:
 	if rng.randf() > care:
 		return rng.randf() < 0.5
+	# Her suit becomes the plan if it's about as strong as my best unused suit.
 	var mine := points_of(p, target(p)) if held[p].is_empty() else points_of(p, held[p]["suit"])
-	return points_of(p, pending["suit"]) >= mine - 12
+	return points_of(p, pending["suit"]) >= mine - 6
 
 
 ## A whole computer turn. Returns the moves made.
