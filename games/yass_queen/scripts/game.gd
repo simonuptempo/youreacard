@@ -538,7 +538,7 @@ func _run_bots() -> void:
 		await _wait(0.4)
 		if g.can_call(p):
 			var r := g.call_queen(p)
-			chip.action = "called a queen!"
+			chip.action = "called a queen (%d+)" % YQState.TARGET
 			_refresh()
 			var how: String = r["how"]
 			var from := QUEEN_RECT
@@ -546,7 +546,8 @@ func _run_bots() -> void:
 				from = Rect2(COURT_POS + Vector2(8, 28), Vector2(92, 128))
 			elif how == "lured":
 				from = MINE_RECT if int(r["from"]) == ME else _chip_rect(int(r["from"]))
-			_say("%s calls a queen…" % g.names[p])
+			var why: Array = g.ready_suits(p)
+			_say("%s has %d+ in %s and calls a queen…" % [g.names[p], YQState.TARGET, YQState.suit_name(why[0])] if not why.is_empty() else "%s calls a queen…" % g.names[p])
 			await _reveal(r["queen"], from, how == "" or how == "drawn")
 			if r["result"] == "win":
 				_busy = false
@@ -557,7 +558,7 @@ func _run_bots() -> void:
 			var q: Dictionary = r["queen"]
 			g.queen_choice(p, keep)
 			chip.action = "kept a queen" if keep else "released a queen"
-			_say("The Queen of %s wasn't the one. %s %s." % [YQState.suit_name(q["suit"]), g.names[p], "keeps her" if keep else "releases her to the Court"])
+			_say("The Queen of %s wasn't the one. %s %s, and can try again next turn." % [YQState.suit_name(q["suit"]), g.names[p], "keeps her" if keep else "releases her to the Court"])
 			await _fly(q, Rect2(255, 250, 210, 294), _chip_rect(p) if keep else _court_rect(), false, false)
 			_refresh()
 			continue
