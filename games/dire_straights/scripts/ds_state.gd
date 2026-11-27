@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## Everyone starts with 20 cards. On your turn: TAKE the top face-down card or the top
 ## face-up card, PASS one card face down to the player on your left, then DISCARD one
-## card face up. After 10 rounds comes the FINAL PASS (everyone passes one card left at
+## card face up. After 8 rounds comes the FINAL PASS (everyone passes one card left at
 ## the same time, so everyone ends up holding a card they didn't choose), then everyone
 ## reveals and scores their straights: three or
 ## more values in a row (suits don't matter; an Ace is low or high, never both ends).
@@ -15,7 +15,7 @@ extends RefCounted
 ## A card is {"id", "rank": 2..14, "suit"}; See Saw's characters are on the ranks.
 
 const HAND := 20
-const ROUNDS := 10
+const ROUNDS := 8
 const SUDDEN_MAX := 10                    # extra rounds before a tie is shared
 ## Points for a straight of each length (it grows faster than the length).
 const POINTS := {3: 3, 4: 6, 5: 10, 6: 15, 7: 21, 8: 28, 9: 36, 10: 45, 11: 55, 12: 66, 13: 78, 14: 91}
@@ -37,7 +37,7 @@ var rng := RandomNumberGenerator.new()
 var next_id := 1
 
 
-## Decks for this many players: enough cards for 20 each, 10 rounds and sudden death.
+## Decks for this many players: enough cards for 20 each, every round and sudden death.
 static func decks_for(players: int) -> int:
 	return ceili(float(HAND * players + (ROUNDS + SUDDEN_MAX) * players + 1) / 52.0)
 

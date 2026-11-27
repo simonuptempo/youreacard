@@ -57,7 +57,7 @@ func _init() -> void:
 						pass
 			check(g.phase == "over", "game %d/%d finished" % [n, s])
 			for p in n: check(g.hands[p].size() == DSState.HAND, "hand back to 20")
-			check(g.round >= DSState.ROUNDS, "10 rounds played")
+			check(g.round >= DSState.ROUNDS, "all rounds played")
 			games += 1
 			if g.sudden_rounds > 0:
 				sudden += 1
@@ -74,7 +74,7 @@ func _init() -> void:
 	var g3 := DSState.new().setup(["A", "B", "C"], 9)
 	while not (g3.step == "final"):
 		g3.bot_turn(g3.turn, 1.0)
-	check(g3.round == DSState.ROUNDS and g3.phase == "play", "final pass after round 10")
+	check(g3.round == DSState.ROUNDS and g3.phase == "play", "final pass after the last round")
 	check(not g3.take(0, "down"), "no taking during the final pass")
 	var before: Array = g3.hands.map(func(h): return h.size())
 	var ids: Array = [g3.hands[0][0]["id"], g3.hands[1][0]["id"], g3.hands[2][0]["id"]]

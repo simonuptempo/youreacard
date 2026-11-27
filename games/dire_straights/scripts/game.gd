@@ -1,7 +1,7 @@
 extends Control
 ## The Dire Straights table: you (seat 0) against 1-3 computer characters.
 ## Each turn: TAKE a card (face-down pile or the discard pile), PASS one to the player on
-## your left, DISCARD one. After 10 rounds: the final pass (everyone at once), then the
+## your left, DISCARD one. After 8 rounds: the final pass (everyone at once), then the
 ## lowest score wins; ties go to sudden death.
 ## Every step is guided: a blinking frame around what to tap, a prompt saying what to do,
 ## and cards that fly where they go (into your row, off to an opponent, onto the discard pile).
@@ -520,7 +520,7 @@ func _run_bots() -> void:
 		var from := g.bot_take_choice(p, care)
 		var top := g.top_discard()
 		g.take(p, from)
-		chip.action = "took the discard" if from == "up" else "took face-down"
+		chip.action = "took the %s" % DSState.rank_name(top["rank"]) if from == "up" else "took face-down"
 		Sfx.play("draw")
 		_refresh()
 		if from == "up":
@@ -703,9 +703,9 @@ func _show_results() -> void:
 	var o := _overlay(title)
 	o.name = "Results"
 	Sfx.play("grand" if won else "lose")
-	var y := 420.0
+	var y := 372.0
 	if g.sudden_rounds > 0:
-		var sd := UI.label("Decided in sudden death (%d extra round%s)" % [g.sudden_rounds, "" if g.sudden_rounds == 1 else "s"], Vector2(60, 340), Vector2(600, 34), 22, DANGER, HORIZONTAL_ALIGNMENT_CENTER)
+		var sd := UI.label("Decided in sudden death (%d extra round%s)" % [g.sudden_rounds, "" if g.sudden_rounds == 1 else "s"], Vector2(60, 334), Vector2(600, 34), 22, DANGER, HORIZONTAL_ALIGNMENT_CENTER)
 		o.add_child(sd)
 	# Everyone's hand, lowest score first.
 	var order: Array = range(g.players())
@@ -714,18 +714,18 @@ func _show_results() -> void:
 		var sc: Dictionary = DSState.score(g.hands[p])
 		var row := _Strip.new()
 		row.position = Vector2(56, y)
-		row.size = Vector2(608, 120)
+		row.size = Vector2(608, 160)
 		row.who = "You" if p == ME else g.names[p]
 		row.counts = DSState.counts(g.hands[p])
 		row.result = sc
 		row.winner = p in g.winners
 		o.add_child(row)
-		y += 132
-	var again := UI.button("Play again", Vector2(110, 1000), Vector2(500, 96), UI.ACCENT, 34)
+		y += 170
+	var again := UI.button("Play again", Vector2(110, 1064), Vector2(500, 90), UI.ACCENT, 34)
 	again.add_theme_color_override("font_color", Color("#1b2038"))
 	again.pressed.connect(func(): get_tree().reload_current_scene())
 	o.add_child(again)
-	var menu := UI.button("Menu", Vector2(210, 1110), Vector2(300, 70), DARK, 26)
+	var menu := UI.button("Menu", Vector2(210, 1170), Vector2(300, 70), DARK, 26)
 	menu.pressed.connect(func(): get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))
 	o.add_child(menu)
 
@@ -863,16 +863,44 @@ class _Strip extends Control:
 		var f := UI.font(900)
 		draw_string(f, Vector2(18, 36), who, HORIZONTAL_ALIGNMENT_LEFT, 380, 26, UI.TEXT)
 		var s: int = result["score"]
-		draw_string(f, Vector2(size.x - 220, 36), ("Clean! 0" if s == 0 else "Score %d" % s), HORIZONTAL_ALIGNMENT_RIGHT, 200, 26, GREEN if s == 0 else UI.ACCENT)
+		var clean: bool = result["runs"].is_empty()
+		draw_string(f, Vector2(size.x - 220, 36), ("Clean! 0" if clean else "Score %d" % s), HORIZONTAL_ALIGNMENT_RIGHT, 200, 26, GREEN if s == 0 else UI.ACCENT)
+		var set: Dictionary = result["set"]
+		var set_rank := int(set["rank"]) if not set.is_empty() else -1
 		var bw := (size.x - 36) / 14.0
+		# Each value: a box, and how many you hold when it's more than one.
 		for i in 14:
 			var v := i + 1
 			var real := 14 if v == 1 else v
 			var n := int(counts.get(real, 0))
-			var box := Rect2(18 + i * bw, 52, bw - 3, 34)
-			draw_style_box(UI.box(Color("#fbf7ee") if n > 0 else Color(1, 1, 1, 0.05), 5), box)
+			var box := Rect2(18 + i * bw, 50, bw - 3, 34)
+			var gold := real == set_rank and v != 1
+			draw_style_box(UI.box(Color("#fbf7ee") if n > 0 else Color(1, 1, 1, 0.05), 5, SET_GOLD if gold else Color(0, 0, 0, 0), 3 if gold else 0), box)
 			if n > 0:
 				draw_string(f, box.position + Vector2(0, 24), DSState.rank_short(v), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 17, Color("#1e2233"))
+			if n > 1 and v != 1:
+				draw_string(UI.font(800), Vector2(box.position.x, 100), "×%d" % n, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 15, SET_GOLD if gold else UI.MUTED)
+		# Straights: red with their points, gold "+0" when your set takes care of one.
 		for r in result["runs"]:
 			var x0 := 18 + (int(r["start"]) - 1) * bw
-			draw_style_box(UI.box(SET_GOLD if r["cancelled"] else DANGER, 4), Rect2(x0, 92, int(r["len"]) * bw - 3, 12))
+			var band := Rect2(x0, 106, int(r["len"]) * bw - 3, 20)
+			draw_style_box(UI.box(SET_GOLD if r["cancelled"] else DANGER, 5), band)
+			draw_string(f, band.position + Vector2(0, 16), "+0" if r["cancelled"] else "+%d" % r["points"], HORIZONTAL_ALIGNMENT_CENTER, band.size.x, 15, Color("#1b2038") if r["cancelled"] else Color.WHITE)
+		# One line saying what happened.
+		var line := ""
+		var col := UI.MUTED
+		if clean:
+			line = "No straights"
+			col = GREEN
+		elif set.has("cancels"):
+			line = "%s %ss → the %s straight scores 0" % [["", "", "", "Three", "Four"][int(set["count"])], DSState.rank_name(set_rank), _run_text(int(set["cancels"]), int(set["count"]))]
+			col = SET_GOLD
+		elif not set.is_empty():
+			line = "%s %ss, but no %d-card straight for them to wipe out" % [["", "", "", "Three", "Four"][int(set["count"])], DSState.rank_name(set_rank), int(set["count"])]
+		draw_string(UI.font(800), Vector2(18, 150), line, HORIZONTAL_ALIGNMENT_LEFT, size.x - 36, 18, col)
+
+	func _run_text(start: int, n: int) -> String:
+		var vals: Array = []
+		for k in n:
+			vals.append(DSState.rank_short(start + k))
+		return "-".join(vals)

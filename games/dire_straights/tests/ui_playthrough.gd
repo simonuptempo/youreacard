@@ -87,13 +87,12 @@ func run():
 					if c is Control and c.get_child_count() > 2 and c.mouse_filter == Control.MOUSE_FILTER_STOP and c != sc._layer:
 						pass
 		check(g.phase == "over", "%d-opponent game over after %d turns" % [n, turns])
-		check(g.round >= DSState.ROUNDS, "10 rounds")
+		check(g.round >= DSState.ROUNDS, "all rounds played")
 		for p in g.players(): check(g.hands[p].size() == DSState.HAND, "20 cards at the end")
 		await create_timer(0.2).timeout
 		check(sc.get_node_or_null("Results") != null, "results shown")
 		print("%d opponents: winners %s scores %s sudden %d" % [n, g.winners, g.scores(), g.sudden_rounds])
-		if n == 2:
-			await shot("ds-results")
+		await shot("ds-results-%d" % n)
 	# With animations on: a few whole turns, cards flying, nothing stuck.
 	DSPlay.opponents = 3
 	change_scene_to_file("res://games/dire_straights/scenes/game.tscn")
