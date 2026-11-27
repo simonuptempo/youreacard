@@ -80,7 +80,18 @@ func _build() -> void:
 		chip.role = bots[i + 1]["role"]
 		_layer.add_child(chip)
 		_chips.append(chip)
-	# The piles.
+	# The piles, with one glowing frame around both when it's time to take.
+	var pframe := Panel.new()
+	pframe.name = "PileFrame"
+	pframe.position = Vector2(124, 248)
+	pframe.size = Vector2(472, 236)
+	pframe.add_theme_stylebox_override("panel", UI.box(Color(UI.ACCENT, 0.06), 18, UI.ACCENT, 3))
+	pframe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pframe.visible = false
+	_layer.add_child(pframe)
+	var ppulse := pframe.create_tween().set_loops()
+	ppulse.tween_property(pframe, "modulate:a", 0.45, 0.6).set_trans(Tween.TRANS_SINE)
+	ppulse.tween_property(pframe, "modulate:a", 1.0, 0.6).set_trans(Tween.TRANS_SINE)
 	var pile := DSCardView.new()
 	pile.name = "Pile"
 	pile.position = Vector2(176, 262)
@@ -165,10 +176,9 @@ func _refresh() -> void:
 	if not top.is_empty():
 		up.setup(top)
 	var my_take := _my_turn() and g.step == "take"
-	pile.glow = my_take
-	up.glow = my_take and not top.is_empty()
-	for v in [pile, up]:
-		_pulse(v, my_take)
+	pile.glow = false
+	up.glow = false
+	(_layer.get_node("PileFrame") as Control).visible = my_take
 	(_layer.get_node("HandFrame") as Control).visible = _my_turn() and g.step in ["pass", "discard", "final"]
 	(_layer.get_node("PileLabel") as Label).text = "Face-down pile (%d)" % g.stock.size()
 	_sync_prompt()
