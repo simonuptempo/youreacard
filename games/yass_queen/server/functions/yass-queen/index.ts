@@ -201,7 +201,6 @@ const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
     let move: Move;
     if (t === "draw" || t === "call") move = { t, p: seat };
     else if (t === "give" || t === "discard") move = { t, p: seat, id: Number(raw.id) };   // you only ever move for yourself
-    else if (t === "queen") move = { t, p: seat, keep: raw.keep === true };
     else throw new Oops("That move isn't allowed right now.", 409);
     if (!game.apply(move)) throw new Oops("That move isn't allowed right now.", 409);
     const seq = row.move_count + 1;

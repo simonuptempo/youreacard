@@ -19,7 +19,7 @@ func _init() -> void:
 		["COUNT YOUR POINTS", "Add up one suit. Each card of the other color costs 1."],
 		["EVERY TURN: DRAW · GIVE · DISCARD", "Draw two, give any card to an opponent, discard down to 10."],
 		["60+ points of a suit? Turn over a Queen", "Any time in your turn, even right after drawing. If she matches your suit you win!"],
-		["THE WRONG QUEEN?", "Keep her and build her suit, or release her to the Court."],
+		["THE WRONG QUEEN?", "She's yours now. Reach 60 in her suit and you win on the spot."],
 		["Royal Takeover", "Conquer your opponent's land by racing to 60+ points in their Queen's suit"],
 		["YOU ARE THE QUEEN OF HEARTS", "Put yourself, your friends and your pets on the cards."],
 	]
@@ -161,15 +161,15 @@ func _wrong() -> void:
 	pop(bold("The Queen of Spades… but you built Hearts.", Vector2(20, 266), Vector2(680, 40), 24, UI.TEXT), 1.1)
 	var keep := box(Vector2(30, 330), Vector2(310, 250), Color("#3a3050"))
 	pop(keep, 1.6)
-	var k1 := bold("KEEP HER", Vector2(50, 344), Vector2(270, 34), 24, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	var k1 := bold("SHE'S YOURS", Vector2(50, 344), Vector2(270, 34), 24, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	fade_in(k1, 1.6)
-	var k2 := label("Build up 60+ points in her suit and you win.", Vector2(50, 384), Vector2(270, 190), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	var k2 := label("The moment you reach 60 in her suit, you win. No tap needed.", Vector2(50, 384), Vector2(270, 190), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 	fade_in(k2, 1.6)
 	var rel := box(Vector2(380, 330), Vector2(310, 250), Color("#3a3050"))
 	pop(rel, 1.9)
-	var r1 := bold("RELEASE HER", Vector2(400, 344), Vector2(270, 34), 24, PINK, HORIZONTAL_ALIGNMENT_LEFT)
+	var r1 := bold("OR SWAP HER", Vector2(400, 344), Vector2(270, 34), 24, PINK, HORIZONTAL_ALIGNMENT_LEFT)
 	fade_in(r1, 1.9)
-	var r2 := label("She goes to the Court and anyone with 60+ points in her suit wins.", Vector2(400, 384), Vector2(270, 190), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	var r2 := label("Reach 60 in a new suit and draw again. She goes to the Court, where anyone with 60 in her suit can summon her.", Vector2(400, 384), Vector2(270, 190), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 	fade_in(r2, 1.9)
 	pop(label("Reach 60+ points in another suit, and turn over another Queen, hoping she's a match.", Vector2(50, 610), Vector2(620, 70), 22, UI.MUTED), 2.4)
 

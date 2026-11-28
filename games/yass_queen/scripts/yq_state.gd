@@ -10,10 +10,10 @@ extends RefCounted
 ## minus 1 for every card of the other color.
 ## Each suit earns one draw from the Queen pile per game, the first time it reaches 60;
 ## to draw again, reach 60 in a suit you haven't drawn with yet.
-## Calling: your queen (if you hold her) is crowned, or one waiting in the Court is
-## summoned, or one in a rival's land is lured away (you have more points in her suit),
-## or you draw from the Queen pile. The right queen wins. A wrong one you keep (one at a
-## time) or release to the Court.
+## Calling: a queen waiting in the Court is summoned, or one in a rival's land is lured
+## away (you have more points in her suit), or you draw from the Queen pile. The right
+## queen wins. A wrong one becomes yours (one at a time: a queen she replaces goes to the
+## Court). The moment you have 60 in your own queen's suit, you win (crowned).
 
 const HAND := 10
 const TARGET := 60
@@ -28,11 +28,9 @@ var court: Array = []        # released queens, face up
 var stock: Array = []
 var discard: Array = []
 var drawn: Array = []        # the two cards just drawn (for the table to show)
-var pending := {}            # a wrong queen waiting for "keep or release"
-var resume := "start"        # the step a turn goes back to after a wrong queen
 var turn := 0
 var turns := 0
-var step := "start"          # start, give, discard, queen
+var step := "start"          # start, give, discard
 var phase := "play"          # play, over
 var winner := -1
 var how := ""                # crowned, summoned, lured, drawn, most points
@@ -92,8 +90,6 @@ static func from_view(v: Dictionary) -> YQState:
 		g.queens.append({"id": -100 - i, "rank": 12, "suit": ""})
 	g.court = cards.call(v.get("court", []))
 	g.drawn = cards.call(v.get("drawn", []))
-	g.pending = card.call(v.get("pending", {}))
-	g.resume = str(v.get("resume", "start"))
 	g.turn = int(v.get("turn", 0))
 	g.turns = int(v.get("turns", 0))
 	g.step = str(v.get("step", "start"))
@@ -246,26 +242,13 @@ func call_queen(p: int) -> Dictionary:
 		_win(p, "drawn")
 		events.append({"t": "drawn", "p": p, "queen": q2})
 		return {"result": "win", "queen": q2, "how": "drawn", "from": -1}
-	pending = q2
-	resume = step
-	step = "queen"
-	events.append({"t": "wrong", "p": p, "queen": q2})
-	return {"result": "wrong", "queen": q2, "how": "", "from": -1}
-
-
-## After a wrong queen: keep her (any queen you had goes to the Court) or release her.
-func queen_choice(p: int, keep: bool) -> void:
-	if step != "queen" or turn != p:
-		return
-	if keep:
-		if not held[p].is_empty():
-			court.append(held[p])
-		held[p] = pending
-	else:
-		court.append(pending)
-	events.append({"t": "kept" if keep else "released", "p": p, "queen": pending})
-	pending = {}
-	step = resume       # calling doesn't end your turn: carry on where you were
+	# Not a match: she's your queen now (any queen you had goes to the Court). Carry on.
+	var old: Dictionary = held[p]
+	if not old.is_empty():
+		court.append(old)
+	held[p] = q2
+	events.append({"t": "wrong", "p": p, "queen": q2, "replaced": old})
+	return {"result": "wrong", "queen": q2, "how": "", "from": -1, "replaced": old}
 
 
 ## Draw two cards into your hand.
@@ -282,12 +265,13 @@ func draw_two(p: int) -> bool:
 	drawn = [stock.pop_back(), stock.pop_back()]
 	hands[p].append_array(drawn)
 	step = "give"
+	_auto_crown([p])
 	return true
 
 
 ## Give any card from your hand to an opponent (it goes into their hand).
 func give(p: int, to: int, id: int) -> void:
-	if step != "give" or turn != p or to == p or to < 0 or to >= players():
+	if phase != "play" or step != "give" or turn != p or to == p or to < 0 or to >= players():
 		return
 	var c := _card(p, id)
 	if c.is_empty():
@@ -295,12 +279,14 @@ func give(p: int, to: int, id: int) -> void:
 	hands[p].erase(c)
 	hands[to].append(c)
 	events.append({"t": "gift", "p": p, "to": to, "card": c})
+	if _auto_crown([p, to]):
+		return
 	_after_change(p)
 
 
 ## Discard one card; you keep discarding until you're down to 10.
 func discard_card(p: int, id: int) -> void:
-	if step != "discard" or turn != p:
+	if phase != "play" or step != "discard" or turn != p:
 		return
 	var c := _card(p, id)
 	if c.is_empty():
@@ -308,12 +294,24 @@ func discard_card(p: int, id: int) -> void:
 	hands[p].erase(c)
 	discard.append(c)
 	events.append({"t": "discard", "p": p, "card": c})
+	if _auto_crown([p]):
+		return
 	_after_change(p)
 
 
 ## How many more cards this player has to discard.
 func to_discard(p: int) -> int:
 	return maxi(0, hands[p].size() - HAND)
+
+
+## Your queen's suit reaches 60: you win that instant, no tap needed.
+func _auto_crown(order: Array) -> bool:
+	for p in order:
+		if phase == "play" and not held[p].is_empty() and points_of(p, held[p]["suit"]) >= TARGET:
+			_win(p, "crowned")
+			events.append({"t": "crowned", "p": p, "queen": held[p], "from": p})
+			return true
+	return false
 
 
 func _after_change(p: int) -> void:
@@ -425,15 +423,6 @@ func _second_suit(p: int) -> String:
 	return best
 
 
-## Keep a wrong queen if her suit is nearly as strong as the one being built.
-func bot_keep_queen(p: int, care: float) -> bool:
-	if rng.randf() > care:
-		return rng.randf() < 0.5
-	# Her suit becomes the plan if it's about as strong as my best unused suit.
-	var mine := points_of(p, target(p)) if held[p].is_empty() else points_of(p, held[p]["suit"])
-	return points_of(p, pending["suit"]) >= mine - 6
-
-
 ## A whole computer turn. Returns the moves made.
 func bot_turn(p: int, care: float) -> Array:
 	var moves: Array = []
@@ -443,10 +432,6 @@ func bot_turn(p: int, care: float) -> Array:
 		if can_call(p):
 			var r := call_queen(p)
 			moves.append({"t": "call", "r": r})
-			if r.get("result") == "wrong":
-				var k := bot_keep_queen(p, care)
-				queen_choice(p, k)
-				moves.append({"t": "queen_choice", "keep": k})
 			continue
 		if step == "start":
 			if not draw_two(p):

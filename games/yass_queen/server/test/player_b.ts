@@ -1,5 +1,5 @@
 // Scripted player B (Ben) for the end-to-end test: waits for Ana's invite code, joins,
-// and plays every turn (call when it can, keep a close queen, give and discard the card
+// and plays every turn (call when it can, give and discard the card
 // that helps its suit least) to the end.
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 import { points, SUITS } from "../functions/yass-queen/engine.ts";
@@ -30,7 +30,6 @@ for (let i = 0; i < 4000; i++) {
   let move: Record<string, unknown>;
   if (v.can_call) move = { t: "call" };
   else if (v.step === "start") move = { t: "draw" };
-  else if (v.step === "queen") move = { t: "queen", keep: points(hand, v.pending.suit) >= points(hand, best) - 6 };
   else {
     const worst = [...hand].sort((a: any, b: any) => (a.suit === best ? 100 + a.rank : -a.rank) - (b.suit === best ? 100 + b.rank : -b.rank))[0];
     move = { t: v.step, id: worst.id };

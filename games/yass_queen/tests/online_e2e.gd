@@ -41,13 +41,6 @@ func play(stop_after := -1) -> Array:
 	var waited := 0
 	while table() != null and table().g.phase != "over":
 		var sc = table()
-		var wq = sc.get_node_or_null("WrongQueen")
-		if wq != null:
-			if calls == 1: await shot("yq-online-wrong")
-			var q: Dictionary = sc.g.pending
-			wq.get_node("KeepQueen" if sc.g.points_of(0, q["suit"]) >= sc.g.points_of(0, sc.g.target(0)) - 6 else "ReleaseQueen").pressed.emit()
-			await until(func(): return table() == null or not table()._animating, 10)
-			continue
 		if not sc._my_turn():
 			await create_timer(0.2).timeout
 			waited += 1

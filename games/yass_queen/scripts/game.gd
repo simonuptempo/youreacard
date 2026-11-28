@@ -104,8 +104,6 @@ func _ready() -> void:
 	if _online:
 		if g.phase == "over":
 			_show_results()
-		elif g.step == "queen" and g.turn == ME and not g.pending.is_empty():
-			_wrong_queen(g.pending)
 		_poll_loop()
 
 
@@ -150,7 +148,7 @@ func _poll_loop() -> void:
 		await get_tree().create_timer(POLL).timeout
 		if not _online or not is_inside_tree():
 			break
-		if _busy or _animating or g.phase == "over" or get_node_or_null("WrongQueen") != null:
+		if _busy or _animating or g.phase == "over":
 			continue
 		await _poll_once()
 	_polling = false
@@ -179,7 +177,7 @@ func _poll_once(force := false) -> void:
 func _replay(events: Array) -> void:
 	var chip: _Chip = _chips[0]
 	for e in events:
-		if e["p"] != 1:
+		if e["p"] != 1 and e["t"] != "crowned":
 			continue
 		match e["t"]:
 			"draw":
@@ -198,7 +196,12 @@ func _replay(events: Array) -> void:
 				var d: Dictionary = e["card"]
 				chip.action = "discarded"
 				await _fly(d, _chip_rect(1), Rect2(DRAW_RECT.position + Vector2(30, 40), Vector2(70, 98)), false, false)
-			"wrong", "drawn", "summoned", "lured", "crowned":
+			"crowned":
+				var qc: Dictionary = e["queen"]
+				var by := int(e["p"])
+				_say("%s reached %d in %s!" % ["You" if by == ME else g.names[by], YQState.TARGET, YQState.suit_name(qc["suit"])])
+				await _reveal(qc, MINE_RECT if by == ME else _chip_rect(by), false)
+			"wrong", "drawn", "summoned", "lured":
 				var q: Dictionary = e["queen"]
 				chip.action = "called a queen (%d+)" % YQState.TARGET
 				var from := QUEEN_RECT
@@ -206,15 +209,11 @@ func _replay(events: Array) -> void:
 					from = Rect2(COURT_POS + Vector2(8, 28), Vector2(92, 128))
 				elif e["t"] == "lured":
 					from = MINE_RECT
-				elif e["t"] == "crowned":
-					from = _chip_rect(1)
 				_say("%s calls a queen…" % g.names[1])
 				await _reveal(q, from, e["t"] in ["wrong", "drawn"])
-			"kept", "released":
-				var q2: Dictionary = e["queen"]
-				chip.action = "kept a queen" if e["t"] == "kept" else "released a queen"
-				_say("The Queen of %s wasn't the one. %s %s." % [YQState.suit_name(q2["suit"]), g.names[1], "keeps her" if e["t"] == "kept" else "releases her to the Court"])
-				await _fly(q2, Rect2(255, 250, 210, 294), _chip_rect(1) if e["t"] == "kept" else _court_rect(), false, false)
+				if e["t"] == "wrong":
+					chip.action = "drew a queen"
+					await _seat_queen(q, 1, e.get("replaced", {}))
 		await _wait(0.12)
 
 
@@ -668,6 +667,8 @@ func _draw_cards() -> void:
 		await get_tree().create_timer(0.62 * _speed).timeout
 	_animating = false
 	_refresh()
+	if g.phase == "over":
+		await _crowned_finish()
 
 
 func _pick(id: int) -> void:
@@ -699,6 +700,9 @@ func _give_to(p: int) -> void:
 	_animating = false
 	_say("You gave %s the %s of %s." % [g.names[p], YQState.rank_name(c["rank"]), YQState.suit_name(c["suit"])])
 	_refresh()
+	if g.phase == "over":
+		await _crowned_finish()
+		return
 	if g.turn != ME:
 		_end_my_turn()
 
@@ -723,6 +727,9 @@ func _discard() -> void:
 	await _fly(card, from, Rect2(DRAW_RECT.position + Vector2(30, 40), Vector2(70, 98)), false, false)
 	_animating = false
 	_refresh()
+	if g.phase == "over":
+		await _crowned_finish()
+		return
 	if g.turn != ME:
 		_end_my_turn()
 
@@ -747,7 +754,7 @@ func _call() -> void:
 			return
 		_seen = g.events.size()
 		var e: Dictionary = g.events[-1]
-		r = {"result": "wrong" if e["t"] == "wrong" else "win", "queen": e["queen"], "how": "" if e["t"] == "wrong" else e["t"], "from": int(e.get("from", -1))}
+		r = {"result": "wrong" if e["t"] == "wrong" else "win", "queen": e["queen"], "how": "" if e["t"] == "wrong" else e["t"], "from": int(e.get("from", -1)), "replaced": e.get("replaced", {})}
 	else:
 		r = g.call_queen(ME)
 	Sfx.play("draw")
@@ -762,12 +769,16 @@ func _call() -> void:
 	elif how == "crowned":
 		from = MINE_RECT
 	await _reveal(r["queen"], from, how == "" or how == "drawn")
-	_animating = false
 	if r["result"] == "win":
+		_animating = false
 		_refresh()
 		_show_results()
 		return
-	_wrong_queen(r["queen"])
+	var q: Dictionary = r["queen"]
+	_say("Not a match, but the Queen of %s is yours now. Reach %d in %s and she rules!" % [YQState.suit_name(q["suit"]), YQState.TARGET, YQState.suit_name(q["suit"])])
+	await _seat_queen(q, ME, r.get("replaced", {}))
+	_animating = false
+	_refresh()       # calling doesn't end your turn: carry on
 
 
 ## The queen grows into the middle of the table (flipping if she was face down).
@@ -776,46 +787,28 @@ func _reveal(q: Dictionary, from: Rect2, face_down: bool) -> void:
 	await _fly(q, from, to, face_down, false, true, 0.7, 0.9)
 
 
-## You drew the wrong queen: keep her, or release her to the Court.
-func _wrong_queen(q: Dictionary) -> void:
-	var o := _overlay("WrongQueen")
-	var v := YQCardView.new()
-	v.size = Vector2(220, 308)
-	v.position = Vector2(250, 190)
-	o.add_child(v)
-	v.setup(q)
-	var t := UI.label("The Queen of %s arrives…" % YQState.suit_name(q["suit"]), Vector2(30, 90), Vector2(660, 50), 34, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	t.add_theme_font_override("font", UI.font(900))
-	o.add_child(t)
-	var ready: Array = g.ready_suits(ME)
-	var mine := YQState.suit_name(ready[0]) if not ready.is_empty() else ""
-	o.add_child(UI.label("…but your points are in %s. You have %d in %s." % [mine, g.points_of(ME, q["suit"]), YQState.suit_name(q["suit"])], Vector2(40, 520), Vector2(640, 70), 24, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-	var keep := UI.button("Keep her", Vector2(80, 620), Vector2(560, 90), UI.ACCENT, 32)
-	keep.name = "KeepQueen"
-	keep.add_theme_color_override("font_color", Color("#1b2038"))
-	o.add_child(keep)
-	o.add_child(UI.label("She sits face up in front of you, and rules once you reach %d in %s. Others can lure her away." % [YQState.TARGET, YQState.suit_name(q["suit"])], Vector2(70, 716), Vector2(580, 60), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	var rel := UI.button("Release her to the Court", Vector2(80, 800), Vector2(560, 90), DARK, 30)
-	rel.name = "ReleaseQueen"
-	o.add_child(rel)
-	o.add_child(UI.label("Anyone with %d in %s can summon her from there." % [YQState.TARGET, YQState.suit_name(q["suit"])], Vector2(70, 896), Vector2(580, 60), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	var pick := func(k: bool):
-		o.queue_free()
-		if _online:
-			if not await _remote({"t": "queen", "keep": k}):
-				_refresh()
-				return
-			_seen = g.events.size()
-		else:
-			g.queen_choice(ME, k)
-		Sfx.play("card_play")
-		_say(("You kept the Queen of %s. She sits face up by the piles, where everyone can see her." if k else "You released the Queen of %s to the Court.") % YQState.suit_name(q["suit"]))
-		_refresh()
-		if k:
-			await _fly(q, Rect2(255, 250, 210, 294), MINE_RECT, false, false)
-		_refresh()       # calling doesn't end your turn: carry on
-	keep.pressed.connect(pick.bind(true))
-	rel.pressed.connect(pick.bind(false))
+## A queen who didn't match moves in with whoever drew her; the one she replaces goes to the Court.
+func _seat_queen(q: Dictionary, p: int, replaced) -> void:
+	var mid := Rect2(255, 250, 210, 294)
+	var home := MINE_RECT if p == ME else _chip_rect(p)
+	Sfx.play("card_play")
+	if replaced is Dictionary and not replaced.is_empty():
+		_fly(replaced, home, _court_rect(), false, false, false)
+	await _fly(q, mid, home, false, false)
+
+
+## Someone's own queen's suit reached 60: she rules, game over.
+func _crowned_finish() -> void:
+	var w := g.winner
+	if g.how == "crowned" and w >= 0:
+		_animating = true
+		var q: Dictionary = g.held[w]
+		_say("%s reached %d in %s!" % ["You" if w == ME else g.names[w], YQState.TARGET, YQState.suit_name(q["suit"])])
+		Sfx.play("grand")
+		await _reveal(q, MINE_RECT if w == ME else _chip_rect(w), false)
+		_animating = false
+	_refresh()
+	_show_results()
 
 
 # ------------------------------------------------------------------ the computer's turns
@@ -846,12 +839,10 @@ func _run_bots() -> void:
 				_refresh()
 				_show_results()
 				return
-			var keep := g.bot_keep_queen(p, care)
 			var q: Dictionary = r["queen"]
-			g.queen_choice(p, keep)
-			chip.action = "kept a queen" if keep else "released a queen"
-			_say("The Queen of %s wasn't the one. %s %s." % [YQState.suit_name(q["suit"]), g.names[p], "keeps her" if keep else "releases her to the Court"])
-			await _fly(q, Rect2(255, 250, 210, 294), _chip_rect(p) if keep else _court_rect(), false, false)
+			chip.action = "drew a queen"
+			_say("The Queen of %s wasn't the one, but she's %s's queen now." % [YQState.suit_name(q["suit"]), g.names[p]])
+			await _seat_queen(q, p, r.get("replaced", {}))
 			_refresh()
 			continue
 		if g.step == "start":
@@ -862,6 +853,8 @@ func _run_bots() -> void:
 			_refresh()
 			_fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT, _chip_rect(p), true, true, false)
 			await _fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT.grow(-6), _chip_rect(p), true, true, true, 0.5)
+			if g.phase == "over":
+				break
 			if g.can_call(p):
 				continue      # crossed 60 with the draw: call right away
 		if g.step != "give":
@@ -879,8 +872,10 @@ func _run_bots() -> void:
 		else:
 			await _fly(c, _chip_rect(p), _chip_rect(to), true, true)
 			_say("%s gave %s a card." % [g.names[p], g.names[to]])
+		if g.phase == "over":
+			break
 		var n := 0
-		while g.step == "discard" and g.turn == p:
+		while g.phase == "play" and g.step == "discard" and g.turn == p:
 			g.discard_card(p, g.bot_discard(p, care))
 			n += 1
 		if n > 0:
@@ -889,7 +884,7 @@ func _run_bots() -> void:
 	_busy = false
 	_refresh()
 	if g.phase == "over":
-		_show_results()
+		await _crowned_finish()
 
 
 # ------------------------------------------------------------------ results

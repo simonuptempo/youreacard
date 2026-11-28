@@ -58,30 +58,31 @@ func run():
 				check(sc._layer.get_node("QueenFrame").visible or sc._layer.get_node("SureFrame").visible, "the Queen pile (or a queen to claim) blinks when you can call")
 				if sc._layer.get_node("SureFrame").visible:
 					sure_seen += 1
-					check(sc._prompt.text.begins_with("Steal") or sc._prompt.text.begins_with("Summon") or sc._prompt.text.begins_with("Crown"), "sure-win prompt: " + sc._prompt.text)
+					check(sc._prompt.text.begins_with("Steal") or sc._prompt.text.begins_with("Summon"), "sure-win prompt: " + sc._prompt.text)
 				calls += 1
 				sc._layer.get_node("QueenPile").tapped.emit(null)
 				await idle(sc)
-				var wq = sc.get_node_or_null("WrongQueen")
-				if wq != null:
+				if g.phase == "play":
 					wrongs += 1
+					check(not g.held[0].is_empty() and sc._layer.get_node("MyQueen").visible, "a wrong queen is yours automatically")
+					check(sc.get_node_or_null("WrongQueen") == null, "no keep-or-release question")
 					if n == 2 and wrongs == 1:
 						await shot("yq-wrong-queen")
-					var k: bool = g.bot_keep_queen(0, 1.0)
-					wq.get_node("KeepQueen" if k else "ReleaseQueen").pressed.emit()
-					await process_frame
 				continue
 			if g.step == "start":
 				check(sc._layer.get_node("DrawFrame").visible, "step 1: the draw pile blinks")
 				check(sc._prompt.text == "Step 1: Draw two cards", "step 1 prompt: " + sc._prompt.text)
 				sc._layer.get_node("Pile").tapped.emit(null)
 				await idle(sc)
+				if g.phase != "play":
+					check(g.how == "crowned" and sc.get_node_or_null("Results") != null, "drew into 60 in your queen's suit: crowned at once")
+					break
 				check(g.step == "give" and sc._layer.get_node("HandFrame").visible, "step 2: give, your cards blink")
 				if g.can_call(0):
 					check((sc._layer.get_node("QueenFrame").visible and sc._prompt.text.contains("Tap the Queen pile")) or sc._layer.get_node("SureFrame").visible, "crossed 60 mid-turn: the Queen pile blinks")
 					mid_calls += 1
 					continue
-			if g.step == "give":
+			if g.phase == "play" and g.step == "give":
 				check(sc._prompt.text.begins_with("Step 2: Give one card to"), "step 2 prompt: " + sc._prompt.text)
 				var gv: Array = g.bot_give(0, 1.0)
 				sc._cols.get_node("Card%d" % gv[1]).tapped.emit(null)
@@ -93,7 +94,7 @@ func run():
 					break
 				gp.pressed.emit()
 				await idle(sc)
-			while g.step == "discard" and g.turn == 0 and not g.can_call(0):
+			while g.phase == "play" and g.step == "discard" and g.turn == 0 and not g.can_call(0):
 				check(sc._prompt.text.begins_with("Step 3: Discard"), "step 3 prompt: " + sc._prompt.text)
 				var id: int = g.bot_discard(0, 1.0)
 				sc._cols.get_node("Card%d" % id).tapped.emit(null)

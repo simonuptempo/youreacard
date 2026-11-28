@@ -2,7 +2,8 @@
 // The server is the only place a game's whole state lives; each player gets view(seat),
 // which hides the other hand, the draw pile and the Queen pile, and puts the viewer at seat 0.
 // You can call a queen whenever you have 60+ in a suit during your turn (even mid-turn);
-// a wrong queen doesn't end your turn.
+// a wrong queen becomes yours (any queen you had goes to the Court) and your turn carries on.
+// Reaching 60 in your own queen's suit wins at once.
 
 export type Card = { id: number; rank: number; suit: string };
 export type Move = { t: string; p: number; id?: number; keep?: boolean };
@@ -25,7 +26,7 @@ export type State = {
   resume?: string;        // the step a turn goes back to after a wrong queen
   turn: number;
   turns: number;
-  step: string;           // start, give, discard, queen
+  step: string;           // start, give, discard
   phase: string;          // play, over
   winner: number;
   how: string;
@@ -121,6 +122,7 @@ export class Game {
       s.hands[p].push(...s.drawn);
       s.step = "give";
       s.events.push({ t: "draw", p, cards: s.drawn });
+      this.autoCrown([p]);
       return true;
     }
     if (m.t === "give" && s.step === "give") {
@@ -129,6 +131,7 @@ export class Game {
       if (!c) return false;
       s.hands[to].push(c);
       s.events.push({ t: "gift", p, to, card: c });
+      if (this.autoCrown([p, to])) return true;
       this.afterChange(p);
       return true;
     }
@@ -137,6 +140,7 @@ export class Game {
       if (!c) return false;
       s.discard.push(c);
       s.events.push({ t: "discard", p, card: c });
+      if (this.autoCrown([p])) return true;
       this.afterChange(p);
       return true;
     }
@@ -144,15 +148,19 @@ export class Game {
       this.callQueen(p);
       return true;
     }
-    if (m.t === "queen" && s.step === "queen" && s.pending) {
-      if (m.keep) {
-        if (s.held[p]) s.court.push(s.held[p]!);
-        s.held[p] = s.pending;
-      } else s.court.push(s.pending);
-      s.events.push({ t: m.keep ? "kept" : "released", p, queen: s.pending });
-      s.pending = null;
-      s.step = s.resume ?? "start";      // calling doesn't end your turn: carry on where you were
-      return true;
+    return false;
+  }
+
+  /** Your queen's suit reaches 60: you win that instant, no tap needed. */
+  private autoCrown(order: number[]): boolean {
+    const s = this.s;
+    for (const p of order) {
+      const q = s.held[p];
+      if (s.phase === "play" && q && this.pointsOf(p, q.suit) >= TARGET) {
+        this.win(p, "crowned");
+        s.events.push({ t: "crowned", p, queen: q, from: p });
+        return true;
+      }
     }
     return false;
   }
@@ -188,10 +196,11 @@ export class Game {
       s.events.push({ t: "drawn", p, queen: q2, from: -1 });
       return;
     }
-    s.pending = q2;
-    s.resume = s.step;
-    s.step = "queen";
-    s.events.push({ t: "wrong", p, queen: q2, from: -1 });
+    // Not a match: she's your queen now (any queen you had goes to the Court). Carry on.
+    const old = s.held[p];
+    if (old) s.court.push(old);
+    s.held[p] = q2;
+    s.events.push({ t: "wrong", p, queen: q2, from: -1, replaced: old ?? null });
   }
 
   private take(p: number, id: number): Card | null {

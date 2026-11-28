@@ -9,11 +9,12 @@ A You're a Card game for 2-4 players (you against 1-3 computer characters).
 - **Your turn:** draw two, give any one card to an opponent (into their hand), then discard
   down to 10.
 - **60+ in a suit:** call a queen at any point in your turn (even right after drawing); it
-  doesn't end your turn. Your own queen is crowned, or one in the Court is
+  doesn't end your turn. One in the Court is
   summoned, or one in a rival's land is lured away (more points in her suit than they have),
   or you draw from the Queen pile (each suit earns one draw per game: to draw again,
-  reach 60 in a suit you haven't drawn with yet). The right queen wins. A wrong one: keep her face up (one at a time)
-  or release her to the Court.
+  reach 60 in a suit you haven't drawn with yet). The right queen wins. A wrong one becomes your queen,
+  face up (one at a time; a queen she replaces goes to the Court).
+- **Your queen:** the moment you have 60+ in her suit (on any turn), you win, no tap needed.
 
 Each suit has only 92 points in the deck, so holding enough of a queen's suit makes her safe.
 

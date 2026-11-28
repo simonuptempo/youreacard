@@ -1,5 +1,5 @@
 // Two players play whole online Yass Queen games through the real function and a mock
-// database: invite, join, accept, draw / give / discard, calling queens, keep or release,
+// database: invite, join, accept, draw / give / discard, calling queens (a wrong one is yours automatically),
 // results. Checks the other hand and the piles stay hidden, and out-of-turn moves fail.
 // Run: node --experimental-strip-types --no-warnings api.ts
 import { register } from "node:module";
@@ -46,7 +46,6 @@ for (let k = 0; k < 6; k++) {
     let move: Record<string, unknown>;
     if (v.can_call) move = { t: "call" };                     // any time in the turn
     else if (v.step === "start") move = { t: "draw" };
-    else if (v.step === "queen") move = { t: "queen", keep: points(hand, v.pending.suit) >= points(hand, best) - 6 };
     else {
       // Give or discard the card that hurts my best suit least.
       const worst = [...hand].sort((a: any, b: any) => (a.suit === best ? 100 + a.rank : -a.rank) - (b.suit === best ? 100 + b.rank : -b.rank))[0];
