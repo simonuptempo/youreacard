@@ -45,6 +45,7 @@ func run():
 		var calls := 0
 		var wrongs := 0
 		var mid_calls := 0
+		var sure_seen := 0
 		while g.phase == "play" and my_turns < 200:
 			await idle(sc)
 			if g.phase != "play":
@@ -54,7 +55,10 @@ func run():
 				continue
 			my_turns += 1
 			if g.can_call(0):
-				check(sc._layer.get_node("QueenFrame").visible, "the Queen pile blinks when you can call")
+				check(sc._layer.get_node("QueenFrame").visible or sc._layer.get_node("SureFrame").visible, "the Queen pile (or a queen to claim) blinks when you can call")
+				if sc._layer.get_node("SureFrame").visible:
+					sure_seen += 1
+					check(sc._prompt.text.begins_with("Steal") or sc._prompt.text.begins_with("Summon") or sc._prompt.text.begins_with("Crown"), "sure-win prompt: " + sc._prompt.text)
 				calls += 1
 				sc._layer.get_node("QueenPile").tapped.emit(null)
 				await idle(sc)
@@ -74,7 +78,7 @@ func run():
 				await idle(sc)
 				check(g.step == "give" and sc._layer.get_node("HandFrame").visible, "step 2: give, your cards blink")
 				if g.can_call(0):
-					check(sc._layer.get_node("QueenFrame").visible and sc._prompt.text.contains("Tap the Queen pile"), "crossed 60 mid-turn: the Queen pile blinks")
+					check((sc._layer.get_node("QueenFrame").visible and sc._prompt.text.contains("Tap the Queen pile")) or sc._layer.get_node("SureFrame").visible, "crossed 60 mid-turn: the Queen pile blinks")
 					mid_calls += 1
 					continue
 			if g.step == "give":

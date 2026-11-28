@@ -44,6 +44,9 @@ var _game_id := ""
 var _move_count := 0
 var _seen := 0                # events already shown
 var _polling := false
+var _ready_seen: Array = []   # your suits at 60+ last time we looked (to cheer when one crosses)
+var _ready_init := false
+var _cheers := 0              # how many 60+ bursts have played (for tests)
 
 
 func _ready() -> void:
@@ -304,6 +307,15 @@ func _build() -> void:
 	_cols.size = Vector2(720, 1280)
 	_cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(_cols)
+	# A queen you can claim right now (steal, summon or crown): she blinks gold, tap her.
+	var sf := _blinking_frame("SureFrame", Vector2.ZERO, Vector2(10, 10))
+	sf.add_theme_stylebox_override("panel", UI.box(Color(GOLD, 0.10), 18, GOLD, 5))
+	_layer.add_child(sf)
+	var st := _TapArea.new()
+	st.name = "SureTap"
+	st.visible = false
+	st.tapped.connect(_call)
+	_layer.add_child(st)
 
 
 func _blinking_frame(frame_name: String, pos: Vector2, sz: Vector2) -> Panel:
@@ -354,6 +366,37 @@ func _refresh() -> void:
 	_sync_frames()
 	_sync_prompt()
 	_sync_cols()
+	_cheer_new_sixties()
+
+
+## A suit just crossed 60: the meter bursts gold so you can't miss it.
+func _cheer_new_sixties() -> void:
+	var now: Array = g.ready_suits(ME) if g.phase == "play" else []
+	if not _ready_init:
+		_ready_init = true
+		_ready_seen = now
+		return
+	for s2 in now:
+		if s2 in _ready_seen:
+			continue
+		Sfx.play("set_complete")
+		_cheers += 1
+		var i := YQState.SUITS.find(s2)
+		var burst := UI.label("%d+!" % YQState.TARGET, Vector2(24.0 + i * COL_W, METER_Y + 10), Vector2(COL_W - 8, 64), 48, GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+		burst.name = "Burst" + s2
+		burst.add_theme_font_override("font", UI.font(900))
+		burst.add_theme_color_override("font_outline_color", Color("#1b1430"))
+		burst.add_theme_constant_override("outline_size", 10)
+		burst.pivot_offset = burst.size / 2
+		burst.scale = Vector2(0.4, 0.4)
+		add_child(burst)
+		var t := burst.create_tween()
+		t.tween_property(burst, "scale", Vector2(1.25, 1.25), 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		t.tween_property(burst, "scale", Vector2.ONE, 0.15)
+		t.tween_interval(1.4)
+		t.tween_property(burst, "modulate:a", 0.0, 0.5)
+		t.tween_callback(burst.queue_free)
+	_ready_seen = now
 
 
 func _sync_court() -> void:
@@ -375,10 +418,38 @@ func _sync_court() -> void:
 func _sync_frames() -> void:
 	var mine := _my_turn()
 	var calling := mine and g.can_call(ME)      # any time in your turn, even mid-turn
+	var sure: Array = g._sure_win(ME) if calling else []
 	(_layer.get_node("DrawFrame") as Control).visible = mine and g.step == "start" and not calling
-	(_layer.get_node("QueenFrame") as Control).visible = calling
+	(_layer.get_node("QueenFrame") as Control).visible = calling and sure.is_empty()
+	var sf: Control = _layer.get_node("SureFrame")
+	var st: Control = _layer.get_node("SureTap")
+	sf.visible = not sure.is_empty()
+	st.visible = sf.visible
+	if sf.visible:
+		var r := _sure_rect(sure)
+		sf.position = r.position - Vector2(8, 8)
+		sf.size = r.size + Vector2(16, 16)
+		st.position = r.position
+		st.size = r.size
 	(_layer.get_node("ChipFrame") as Control).visible = false
-	(_layer.get_node("HandFrame") as Control).visible = mine and g.step in ["give", "discard"]
+	(_layer.get_node("HandFrame") as Control).visible = mine and g.step in ["give", "discard"] and sure.is_empty()
+	for i in _chips.size():
+		var chip: _Chip = _chips[i]
+		var steal := not sure.is_empty() and str(sure[0]) == "lured" and int(sure[2]) == i + 1
+		if chip.steal != steal:
+			chip.steal = steal
+			chip.queue_redraw()
+
+
+## Where the queen you can claim sits: a rival's land, the Court, or your own spot.
+func _sure_rect(sure: Array) -> Rect2:
+	match str(sure[0]):
+		"lured":
+			var chip: _Chip = _chips[int(sure[2]) - 1]
+			return Rect2(chip.position, chip.size)
+		"summoned":
+			return Rect2(COURT_POS, Vector2(COURT_W, 185))
+	return MINE_RECT
 
 
 func _sync_prompt() -> void:
@@ -393,6 +464,25 @@ func _sync_prompt() -> void:
 		if g.turn != ME:
 			_prompt.text = "%s's turn…" % g.names[g.turn]
 			_prompt.add_theme_color_override("font_color", UI.MUTED)
+			var r0: Array = g.ready_suits(ME)
+			_sub.text = ("You have %d+ in %s: call a queen on your turn." % [YQState.TARGET, YQState.suit_name(r0[0])]) if not r0.is_empty() else ""
+		return
+	var sure: Array = g._sure_win(ME) if g.can_call(ME) else []
+	if not sure.is_empty():
+		var sn := YQState.suit_name(sure[1])
+		_prompt.add_theme_color_override("font_color", GOLD)
+		match str(sure[0]):
+			"lured":
+				var j := int(sure[2])
+				_prompt.text = "Steal %s's Queen of %s!" % [g.names[j], sn]
+				var theirs := "" if _online else " %d" % g.points_of(j, sure[1])
+				_sub.text = "Your %d in %s beats %s's%s. Tap her to win!" % [g.points_of(ME, sure[1]), sn, g.names[j], theirs]
+			"summoned":
+				_prompt.text = "Summon the Queen of %s!" % sn
+				_sub.text = "She's waiting in the Court and you have %d in %s. Tap her to win!" % [g.points_of(ME, sure[1]), sn]
+			"crowned":
+				_prompt.text = "Crown your Queen of %s!" % sn
+				_sub.text = "You have %d in her suit. Tap her to win!" % g.points_of(ME, sure[1])
 		return
 	if g.can_call(ME) and g.step != "start":
 		# Crossed 60 mid-turn: you can call right now, then carry on.
@@ -410,7 +500,10 @@ func _sync_prompt() -> void:
 				_prompt.text = "Step 1: Draw two cards"
 				_sub.text = "Get to %d points in a suit, then call her queen." % YQState.TARGET
 				var spent: Array = g.ready_suits(ME).filter(func(x): return x in g.used[ME])
-				if not spent.is_empty():
+				var blocked := _blocked_hint()
+				if blocked != "":
+					_sub.text = blocked
+				elif not spent.is_empty():
 					_sub.text = "%s already had its draw. Reach %d in another suit, or drop below %d and climb back." % [YQState.suit_name(spent[0]), YQState.TARGET, YQState.TARGET]
 		"give":
 			_prompt.text = "Step 2: Give one card to an opponent" if g.players() > 2 else "Step 2: Give one card to %s" % g.names[1]
@@ -419,6 +512,20 @@ func _sync_prompt() -> void:
 			var n := g.to_discard(ME)
 			_prompt.text = "Step 3: Discard %s" % ("one card" if n == 1 else "%d cards" % n)
 			_sub.text = "Down to 10 cards."
+
+
+## You're at 60+ in a suit whose queen a rival holds, but they have more: say what it takes.
+func _blocked_hint() -> String:
+	for j in range(1, g.players()):
+		if g.held[j].is_empty():
+			continue
+		var qs: String = g.held[j]["suit"]
+		var mine := g.points_of(ME, qs)
+		if mine >= YQState.TARGET:
+			if _online:
+				return "%s has more %s than your %d, so she stays put. Keep climbing!" % [g.names[j], YQState.suit_name(qs), mine]
+			return "%s has %d in %s, more than your %d. Pass them to steal her!" % [g.names[j], g.points_of(j, qs), YQState.suit_name(qs), mine]
+	return ""
 
 
 ## What calling would do now.
@@ -978,6 +1085,7 @@ class _Chip extends Control:
 	var action := ""
 	var active := false
 	var pickable := false
+	var steal := false       # you can steal their queen right now
 	var queen := {}
 	var _face: Control
 
@@ -1018,6 +1126,9 @@ class _Chip extends Control:
 			SSCardView.suit_on(self, queen["suit"], Vector2(r.position.x + 20, r.position.y + 42), 8, col)
 			draw_string(UI.font(800), Vector2(56, 98), "has the Queen", HORIZONTAL_ALIGNMENT_LEFT, size.x - 60, 15, GOLD)
 			draw_string(UI.font(800), Vector2(56, 118), "of " + YQState.suit_name(queen["suit"]), HORIZONTAL_ALIGNMENT_LEFT, size.x - 60, 15, GOLD)
+			if steal:
+				var big := 30 if size.x > 400 else 20
+				draw_string(f, Vector2(size.x * 0.42, 88), "TAP TO STEAL HER!", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.56, big, GOLD)
 
 
 ## One suit: its symbol, your points, and a bar toward 60.
@@ -1033,8 +1144,8 @@ class _Meter extends Control:
 
 	func _draw() -> void:
 		var done := points >= YQState.TARGET
-		var edge := GOLD if building else Color(0, 0, 0, 0)
-		draw_style_box(UI.box(Color("#2b2546"), 14, edge, 3 if building else 0), Rect2(Vector2.ZERO, size))
+		var edge := GOLD if (building or done) else Color(0, 0, 0, 0)
+		draw_style_box(UI.box(Color("#3d3157") if done else Color("#2b2546"), 14, edge, 4 if done else (3 if building else 0)), Rect2(Vector2.ZERO, size))
 		var col := Color("#e5483d") if YQState.color(suit) == "R" else Color("#eae6f2")
 		SSCardView.suit_on(self, suit, Vector2(24, 30), 13, col)
 		draw_string(UI.font(900), Vector2(44, 44), str(points), HORIZONTAL_ALIGNMENT_LEFT, 80, 32, GOLD if done else UI.TEXT)
@@ -1048,6 +1159,19 @@ class _Meter extends Control:
 			draw_string(UI.font(900), Vector2(0, 86), "YOUR QUEEN", HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, GOLD)
 		elif used:
 			draw_string(UI.font(900), Vector2(0, 86), "DRAW USED", HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, UI.MUTED)
+
+
+## An invisible tap target laid over a queen you can claim.
+class _TapArea extends Control:
+	signal tapped
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			tapped.emit()
+			accept_event()
 
 
 class _Tag extends Control:
