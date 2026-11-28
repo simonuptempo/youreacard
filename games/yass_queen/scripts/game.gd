@@ -506,7 +506,7 @@ func _sync_prompt() -> void:
 					_sub.text = "%s already had its draw. Reach %d in a suit you haven't drawn with yet." % [YQState.suit_name(spent[0]), YQState.TARGET]
 		"give":
 			_prompt.text = "Step 2: Give one card to an opponent" if g.players() > 2 else "Step 2: Give one card to %s" % g.names[1]
-			_sub.text = "Any card from your hand. It goes into their hand."
+			_sub.text = "Any card from your hand (no returns). It goes into their hand." if not g.gifts[ME].is_empty() else "Any card from your hand. It goes into their hand."
 		"discard":
 			var n := g.to_discard(ME)
 			_prompt.text = "Step 3: Discard %s" % ("one card" if n == 1 else "%d cards" % n)
@@ -599,7 +599,22 @@ func _action_pop(picking: bool) -> void:
 	var labels: Array = []
 	if g.step == "give":
 		for p in range(1, g.players()):
-			labels.append(["Give to %s" % g.names[p], p])
+			if g.can_give(ME, p, _selected):
+				labels.append(["Give to %s" % g.names[p], p])
+		if labels.is_empty():
+			# No returns: the card they just gave you can't go straight back.
+			var no := UI.label("No returns! %s just gave you this one." % g.names[int(g.gifts[ME].get(_selected, 1))], Vector2(clampf(v.position.x + CARD.x / 2 - 150, 10, 410), minf(v.position.y + 58, 1200)), Vector2(300, 64), 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+			no.name = "NoReturn"
+			no.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			no.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			var bg := Panel.new()
+			bg.add_theme_stylebox_override("panel", UI.box(Color("#5a2a3a"), 12, PINK, 2))
+			bg.position = no.position - Vector2(6, 4)
+			bg.size = no.size + Vector2(12, 8)
+			bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_cols.add_child(bg)
+			_cols.add_child(no)
+			return
 	else:
 		labels.append(["Discard", -1])
 	var h := 60.0
@@ -680,7 +695,7 @@ func _pick(id: int) -> void:
 
 
 func _give_to(p: int) -> void:
-	if not _my_turn() or g.step != "give" or _selected < 0:
+	if not _my_turn() or g.step != "give" or _selected < 0 or not g.can_give(ME, p, _selected):
 		return
 	var v: Control = _cols.get_node_or_null("Card%d" % _selected)
 	var from := Rect2(v.position, v.size) if v else DRAW_RECT

@@ -19,6 +19,7 @@ const ben = await signup("Ben", "ben@example.com");
 const tok = [ana, ben];
 const hows: Record<string, number> = {};
 let wrongs = 0;
+let noReturns = 0;
 for (let k = 0; k < 6; k++) {
   const code = (await call(ana, "create_invite")).data.code;
   await call(ben, "join_invite", { code, name: "Ben" });
@@ -48,8 +49,13 @@ for (let k = 0; k < 6; k++) {
     else if (v.step === "start") move = { t: "draw" };
     else {
       // Give or discard the card that hurts my best suit least.
-      const worst = [...hand].sort((a: any, b: any) => (a.suit === best ? 100 + a.rank : -a.rank) - (b.suit === best ? 100 + b.rank : -b.rank))[0];
+      const worst = [...hand].filter((c: any) => v.step !== "give" || !(v.no_return ?? []).includes(c.id)).sort((a: any, b: any) => (a.suit === best ? 100 + a.rank : -a.rank) - (b.suit === best ? 100 + b.rank : -b.rank))[0];
       move = { t: v.step, id: worst.id };
+    }
+    if (v.step === "give" && (v.no_return ?? []).length) {
+      const back = await call(tok[p], "act", { game_id: id, move: { t: "give", id: v.no_return[0] } });
+      check(back.status !== 200, "no returns: the card you were just given can't go back");
+      noReturns++;
     }
     const r = await call(tok[p], "act", { game_id: id, move });
     check(r.status === 200, `${p ? "Ben" : "Ana"} ${JSON.stringify(move)}: ${JSON.stringify(r.data).slice(0, 140)}`);
@@ -66,6 +72,6 @@ for (let k = 0; k < 6; k++) {
 }
 const games = (await call(ben, "my_games")).data.games;
 check(games.length === 6 && games[0].opponent === "Ana", "Ben's games list");
-console.log(fails ? `YQ API: ${fails} failures` : `YQ API OK: 6 whole games (${JSON.stringify(hows)}, ${wrongs} wrong queens), hidden cards`);
+console.log(fails ? `YQ API: ${fails} failures` : `YQ API OK: 6 whole games (${JSON.stringify(hows)}, ${wrongs} wrong queens, ${noReturns} returns refused), hidden cards`);
 srv.close();
 process.exit(fails ? 1 : 0);

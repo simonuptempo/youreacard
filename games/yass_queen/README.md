@@ -7,7 +7,7 @@ A You're a Card game for 2-4 players (you against 1-3 computer characters).
 - **Points in a suit:** your cards of that suit count their value (2-10, J 11, K 13, A 14);
   every card of the other color costs 1.
 - **Your turn:** draw two, give any one card to an opponent (into their hand), then discard
-  down to 10.
+  down to 10. No returns: you can't give back the card you were just given.
 - **60+ in a suit:** call a queen at any point in your turn (even right after drawing); it
   doesn't end your turn. One in the Court is
   summoned, or one in a rival's land is lured away (more points in her suit than they have),

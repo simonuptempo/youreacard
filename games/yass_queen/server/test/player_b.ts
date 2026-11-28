@@ -31,7 +31,7 @@ for (let i = 0; i < 4000; i++) {
   if (v.can_call) move = { t: "call" };
   else if (v.step === "start") move = { t: "draw" };
   else {
-    const worst = [...hand].sort((a: any, b: any) => (a.suit === best ? 100 + a.rank : -a.rank) - (b.suit === best ? 100 + b.rank : -b.rank))[0];
+    const worst = [...hand].filter((c: any) => v.step !== "give" || !(v.no_return ?? []).includes(c.id)).sort((a: any, b: any) => (a.suit === best ? 100 + a.rank : -a.rank) - (b.suit === best ? 100 + b.rank : -b.rank))[0];
     move = { t: v.step, id: worst.id };
   }
   const r = await call(tok, "act", { game_id: id, move });

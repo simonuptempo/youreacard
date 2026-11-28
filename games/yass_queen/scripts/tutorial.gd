@@ -17,7 +17,7 @@ func _init() -> void:
 	steps = [
 		["Bring a Queen to Power", "Win over her supporters: the cards of her suit."],
 		["COUNT YOUR POINTS", "Add up one suit. Each card of the other color costs 1."],
-		["EVERY TURN: DRAW · GIVE · DISCARD", "Draw two, give any card to an opponent, discard down to 10."],
+		["EVERY TURN: DRAW · GIVE · DISCARD", "Draw two, give any card to an opponent (no returns), discard down to 10."],
 		["60+ points of a suit? Turn over a Queen", "Any time in your turn, even right after drawing. If she matches your suit you win!"],
 		["THE WRONG QUEEN?", "She's yours now. Reach 60 in her suit and you win on the spot."],
 		["Royal Takeover", "Conquer your opponent's land by racing to 60+ points in their Queen's suit"],

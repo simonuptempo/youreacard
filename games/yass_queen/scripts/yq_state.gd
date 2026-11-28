@@ -24,6 +24,7 @@ var hands: Array = []        # per player: [{id, rank, suit}]
 var held: Array = []         # per player: the queen in their land, or {}
 var used: Array = []         # per player: suits already used to draw a queen (for the rest of the game)
 var queens: Array = []       # the face-down Queen pile (last = top)
+var gifts: Array = []        # per player: {card id: who gave it} since their last turn (no returns)
 var court: Array = []        # released queens, face up
 var stock: Array = []
 var discard: Array = []
@@ -61,6 +62,7 @@ func setup(player_names: Array, seed := 0) -> YQState:
 		hands.append([])
 		held.append({})
 		used.append([])
+		gifts.append({})
 	for i in HAND:
 		for p in players():
 			hands[p].append(stock.pop_back())
@@ -84,8 +86,12 @@ static func from_view(v: Dictionary) -> YQState:
 		g.hands.append(cards.call(h))
 	g.held = v.get("held", []).map(func(q): return card.call(q))
 	g.used = [v.get("used", []).map(func(x): return str(x))]
+	g.gifts = [{}]
+	for id in v.get("no_return", []):
+		g.gifts[0][int(id)] = 1
 	for p in range(1, g.names.size()):
 		g.used.append([])
+		g.gifts.append({})
 	for i in int(v.get("queens_count", 0)):
 		g.queens.append({"id": -100 - i, "rank": 12, "suit": ""})
 	g.court = cards.call(v.get("court", []))
@@ -274,14 +280,20 @@ func give(p: int, to: int, id: int) -> void:
 	if phase != "play" or step != "give" or turn != p or to == p or to < 0 or to >= players():
 		return
 	var c := _card(p, id)
-	if c.is_empty():
+	if c.is_empty() or not can_give(p, to, id):
 		return
 	hands[p].erase(c)
 	hands[to].append(c)
+	gifts[to][id] = p
 	events.append({"t": "gift", "p": p, "to": to, "card": c})
 	if _auto_crown([p, to]):
 		return
 	_after_change(p)
+
+
+## No returns: a card you were just given can't go back to the player who gave it.
+func can_give(p: int, to: int, id: int) -> bool:
+	return int(gifts[p].get(id, -1)) != to
 
 
 ## Discard one card; you keep discarding until you're down to 10.
@@ -330,6 +342,7 @@ func _card(p: int, id: int) -> Dictionary:
 
 
 func _end_turn() -> void:
+	gifts[turn] = {}
 	turns += 1
 	step = "start"
 	turn = (turn + 1) % players()
@@ -373,20 +386,31 @@ static func worth(c: Dictionary, t: String) -> int:
 func bot_give(p: int, care: float) -> Array:
 	var others: Array = range(players()).filter(func(j): return j != p)
 	if rng.randf() > care:
-		return [others[rng.randi_range(0, others.size() - 1)], int(hands[p][rng.randi_range(0, hands[p].size() - 1)]["id"])]
+		for tries in 50:
+			var j: int = others[rng.randi_range(0, others.size() - 1)]
+			var id := int(hands[p][rng.randi_range(0, hands[p].size() - 1)]["id"])
+			if can_give(p, j, id):
+				return [j, id]
 	var t := target(p)
-	var best := [others[0], int(hands[p][0]["id"])]
+	var best := []
 	var best_key := INF
 	for c in hands[p]:
 		var mine := worth(c, t)
 		if mine >= 100:
 			continue          # never give away my own suit
 		for j in others:
+			if not can_give(p, j, int(c["id"])):
+				continue
 			var theirs := worth(c, target(j))
 			var key := float(theirs) * 3.0 + float(mine) - float(points_of(j, target(j))) * 0.01 - int(c["rank"]) * 0.001
 			if key < best_key:
 				best_key = key
 				best = [j, int(c["id"])]
+	if best.is_empty():
+		for c in hands[p]:
+			for j in others:
+				if can_give(p, j, int(c["id"])):
+					return [j, int(c["id"])]
 	return best
 
 

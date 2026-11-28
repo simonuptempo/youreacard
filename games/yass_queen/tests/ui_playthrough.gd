@@ -46,6 +46,7 @@ func run():
 		var wrongs := 0
 		var mid_calls := 0
 		var sure_seen := 0
+		var no_returns := 0
 		while g.phase == "play" and my_turns < 200:
 			await idle(sc)
 			if g.phase != "play":
@@ -77,13 +78,24 @@ func run():
 				if g.phase != "play":
 					check(g.how == "crowned" and sc.get_node_or_null("Results") != null, "drew into 60 in your queen's suit: crowned at once")
 					break
-				check(g.step == "give" and sc._layer.get_node("HandFrame").visible, "step 2: give, your cards blink")
+				check(g.step == "give" and (sc._layer.get_node("HandFrame").visible or sc._layer.get_node("SureFrame").visible), "step 2: give, your cards blink (or a queen you can claim)")
 				if g.can_call(0):
 					check((sc._layer.get_node("QueenFrame").visible and sc._prompt.text.contains("Tap the Queen pile")) or sc._layer.get_node("SureFrame").visible, "crossed 60 mid-turn: the Queen pile blinks")
 					mid_calls += 1
 					continue
 			if g.phase == "play" and g.step == "give":
 				check(sc._prompt.text.begins_with("Step 2: Give one card to"), "step 2 prompt: " + sc._prompt.text)
+				if not g.gifts[0].is_empty():
+					var back: int = int(g.gifts[0].keys()[0])
+					sc._cols.get_node("Card%d" % back).tapped.emit(null)
+					var giver: int = int(g.gifts[0][g.gifts[0].keys()[0]])
+					check(sc._cols.get_node_or_null("GivePop%d" % giver) == null, "no returns: no Give-back button on the card you were just given")
+					if g.players() == 2:
+						check(sc._cols.get_node_or_null("NoReturn") != null, "no returns: the card says why")
+					if n == 1 and no_returns == 0:
+						await shot("yq-no-returns")
+					no_returns += 1
+					sc._pick(back)
 				var gv: Array = g.bot_give(0, 1.0)
 				sc._cols.get_node("Card%d" % gv[1]).tapped.emit(null)
 				var gp = sc._cols.get_node_or_null("GivePop%d" % gv[0])
@@ -120,7 +132,7 @@ func run():
 		for p in g.players():
 			check(g.hands[p].size() >= YQState.HAND, "hand sizes")
 		await shot("yq-results-%d" % n)
-		print("%d opponents: winner %s by %s after %d of your turns (%d calls, %d mid-turn, %d wrong queens)" % [n, g.names[g.winner], g.how, my_turns, calls, mid_calls, wrongs])
+		print("%d opponents: winner %s by %s after %d of your turns (%d calls, %d mid-turn, %d wrong queens, %d no-returns)" % [n, g.names[g.winner], g.how, my_turns, calls, mid_calls, wrongs, no_returns])
 	# Animated: a couple of real turns with cards flying.
 	YQP.opponents = 2
 	change_scene_to_file("res://games/yass_queen/scenes/game.tscn")

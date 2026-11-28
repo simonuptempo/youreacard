@@ -29,6 +29,8 @@ func worst(g: YQState) -> int:
 	var best: Dictionary = g.hands[0][0]
 	var key := INF
 	for c in g.hands[0]:
+		if g.step == "give" and not g.can_give(0, 1, int(c["id"])):
+			continue      # no returns
 		var k: float = (100.0 + int(c["rank"])) if c["suit"] == t else -float(c["rank"])
 		if k < key:
 			key = k

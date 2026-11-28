@@ -86,4 +86,16 @@ func _one_draw_per_climb() -> int:
 	g3.step = "give"
 	g3.give(1, 0, 995)
 	if not (g3.phase == "over" and g3.winner == 0 and g3.how == "crowned"): bad += 1; print("FAIL: a gift into your queen's suit should crown you at once")
+	# No returns: the card you were just given can't go straight back.
+	var g4: YQState = YQState.new().setup(["A", "B"], 9)
+	g4.draw_two(0)
+	var gift := int(g4.hands[0][0]["id"])
+	g4.give(0, 1, gift)
+	while g4.step == "discard":
+		g4.discard_card(0, int(g4.hands[0][0]["id"]))
+	g4.draw_two(1)
+	if g4.can_give(1, 0, gift): bad += 1; print("FAIL: the gift shouldn't be returnable")
+	g4.give(1, 0, gift)
+	if g4.step != "give" or g4._card(1, gift).is_empty(): bad += 1; print("FAIL: a return should be refused")
+	if g4.bot_give(1, 1.0)[1] == gift or g4.bot_give(1, 0.0)[1] == gift: bad += 1; print("FAIL: the computer tried a return")
 	return bad

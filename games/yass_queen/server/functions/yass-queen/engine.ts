@@ -17,6 +17,7 @@ export type State = {
   hands: Card[][];
   held: (Card | null)[];
   used: string[][];
+  gifts?: Record<string, number>[];   // per player: card id -> who gave it, since their last turn (no returns)
   queens: Card[];
   court: Card[];
   stock: Card[];
@@ -52,7 +53,7 @@ export class Game {
 
   static create(names: string[], seed: number): Game {
     const g = new Game({
-      names: [...names], hands: [], held: names.map(() => null), used: names.map(() => []),
+      names: [...names], hands: [], held: names.map(() => null), used: names.map(() => []), gifts: names.map(() => ({})),
       queens: [], court: [], stock: [], discard: [], drawn: [], pending: null,
       turn: 0, turns: 0, step: "start", phase: "play", winner: -1, how: "", events: [], rs: seed >>> 0,
     });
@@ -127,9 +128,11 @@ export class Game {
     }
     if (m.t === "give" && s.step === "give") {
       const to = (p + 1) % this.players();
+      if (!this.canGive(p, to, Number(m.id))) return false;     // no returns
       const c = this.take(p, Number(m.id));
       if (!c) return false;
       s.hands[to].push(c);
+      this.gifts()[to][String(c.id)] = p;
       s.events.push({ t: "gift", p, to, card: c });
       if (this.autoCrown([p, to])) return true;
       this.afterChange(p);
@@ -203,6 +206,13 @@ export class Game {
     s.events.push({ t: "wrong", p, queen: q2, from: -1, replaced: old ?? null });
   }
 
+  private gifts(): Record<string, number>[] {
+    if (!this.s.gifts) this.s.gifts = this.s.names.map(() => ({}));
+    return this.s.gifts;
+  }
+  /** No returns: a card you were just given can't go back to the player who gave it. */
+  canGive(p: number, to: number, id: number): boolean { return this.gifts()[p][String(id)] !== to; }
+
   private take(p: number, id: number): Card | null {
     const i = this.s.hands[p].findIndex((c) => c.id === id);
     return i < 0 ? null : this.s.hands[p].splice(i, 1)[0];
@@ -212,6 +222,7 @@ export class Game {
     else { this.s.drawn = []; this.endTurn(); }
   }
   private endTurn() {
+    this.gifts()[this.s.turn] = {};
     this.s.turns++;
     this.s.step = "start";
     this.s.turn = (this.s.turn + 1) % this.players();
@@ -255,6 +266,7 @@ export class Game {
       hands,
       held: rot(s.held).map((q) => q ?? {}),
       used: s.used[seat],
+      no_return: Object.keys(this.gifts()[seat]).map(Number),
       queens_count: s.queens.length,
       court: s.court,
       stock_count: s.stock.length,
