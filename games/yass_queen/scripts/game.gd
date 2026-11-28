@@ -504,7 +504,7 @@ func _sync_prompt() -> void:
 				if blocked != "":
 					_sub.text = blocked
 				elif not spent.is_empty():
-					_sub.text = "%s already had its draw. Reach %d in another suit, or drop below %d and climb back." % [YQState.suit_name(spent[0]), YQState.TARGET, YQState.TARGET]
+					_sub.text = "%s already had its draw. Reach %d in a suit you haven't drawn with yet." % [YQState.suit_name(spent[0]), YQState.TARGET]
 		"give":
 			_prompt.text = "Step 2: Give one card to an opponent" if g.players() > 2 else "Step 2: Give one card to %s" % g.names[1]
 			_sub.text = "Any card from your hand. It goes into their hand."

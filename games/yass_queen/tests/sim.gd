@@ -39,7 +39,7 @@ func _initialize():
 	quit(0 if problems == 0 else 1)
 
 
-## A suit at 60+ earns one draw; drawing again needs another suit, or a dip and a climb back.
+## A suit at 60+ earns one draw per game; a dip and a climb back doesn't earn another.
 func _one_draw_per_climb() -> int:
 	var bad := 0
 	var g: YQState = YQState.new().setup(["A", "B"], 77)
@@ -61,8 +61,6 @@ func _one_draw_per_climb() -> int:
 	g.turn = 0
 	if g.can_call(0): bad += 1; print("FAIL: the same climb shouldn't allow a second draw")
 	g.hands[0] = hearts.call([14, 13, 11, 2, 3])      # dip to 43
-	g._recharge(0)
 	g.hands[0] = hearts.call([14, 13, 11, 10, 9, 2, 3, 4, 5, 6])      # and back to 77
-	g._recharge(0)
-	if not g.can_call(0): bad += 1; print("FAIL: dipping below 60 and climbing back should allow a draw")
+	if g.can_call(0): bad += 1; print("FAIL: dipping below 60 and climbing back shouldn't allow another draw")
 	return bad

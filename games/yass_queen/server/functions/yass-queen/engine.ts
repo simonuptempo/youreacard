@@ -85,7 +85,6 @@ export class Game {
   pointsOf(p: number, suit: string) { return points(this.s.hands[p], suit); }
   readySuits(p: number) { return SUITS.filter((s) => this.pointsOf(p, s) >= TARGET); }
   freshSuits(p: number) { return this.readySuits(p).filter((s) => !this.s.used[p].includes(s)); }
-  private recharge(p: number) { this.s.used[p] = this.s.used[p].filter((s) => this.pointsOf(p, s) >= TARGET); }
 
   /** A queen this player can claim outright: [how, suit, from] or null. */
   sureWin(p: number): [string, string, number] | null {
@@ -120,7 +119,6 @@ export class Game {
       if (s.stock.length < 2) { this.endByPoints(); return true; }
       s.drawn = [s.stock.pop()!, s.stock.pop()!];
       s.hands[p].push(...s.drawn);
-      this.recharge(p);
       s.step = "give";
       s.events.push({ t: "draw", p, cards: s.drawn });
       return true;
@@ -130,8 +128,6 @@ export class Game {
       const c = this.take(p, Number(m.id));
       if (!c) return false;
       s.hands[to].push(c);
-      this.recharge(p);
-      this.recharge(to);
       s.events.push({ t: "gift", p, to, card: c });
       this.afterChange(p);
       return true;
@@ -140,7 +136,6 @@ export class Game {
       const c = this.take(p, Number(m.id));
       if (!c) return false;
       s.discard.push(c);
-      this.recharge(p);
       s.events.push({ t: "discard", p, card: c });
       this.afterChange(p);
       return true;

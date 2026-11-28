@@ -8,8 +8,8 @@ extends RefCounted
 ## right after drawing), you can CALL A QUEEN; a wrong one doesn't end your turn.
 ## Points in a suit: the values of your cards in that suit (2-10, J 11, K 13, A 14),
 ## minus 1 for every card of the other color.
-## Each climb past 60 in a suit earns one draw from the Queen pile; to draw again, reach 60
-## in another suit (or drop below 60 in that one and climb back).
+## Each suit earns one draw from the Queen pile per game, the first time it reaches 60;
+## to draw again, reach 60 in a suit you haven't drawn with yet.
 ## Calling: your queen (if you hold her) is crowned, or one waiting in the Court is
 ## summoned, or one in a rival's land is lured away (you have more points in her suit),
 ## or you draw from the Queen pile. The right queen wins. A wrong one you keep (one at a
@@ -22,7 +22,7 @@ const SUITS := ["S", "H", "D", "C"]
 var names: Array = []
 var hands: Array = []        # per player: [{id, rank, suit}]
 var held: Array = []         # per player: the queen in their land, or {}
-var used: Array = []         # per player: suits already used to draw a queen (until they dip below 60)
+var used: Array = []         # per player: suits already used to draw a queen (for the rest of the game)
 var queens: Array = []       # the face-down Queen pile (last = top)
 var court: Array = []        # released queens, face up
 var stock: Array = []
@@ -176,14 +176,11 @@ func ready_suits(p: int) -> Array:
 	return SUITS.filter(func(s): return points_of(p, s) >= TARGET)
 
 
-## Suits at 60+ that haven't been used for a draw yet: each climb past 60 earns one draw.
+## Suits at 60+ that haven't been used for a draw yet: each suit earns one draw per game.
 func fresh_suits(p: int) -> Array:
 	return ready_suits(p).filter(func(s): return not s in used[p])
 
 
-## A suit that drops below 60 can be used again once it climbs back.
-func _recharge(p: int) -> void:
-	used[p] = used[p].filter(func(s): return points_of(p, s) >= TARGET)
 
 
 ## Can this player call a queen now (60+ in a suit, and a queen to be had)?
@@ -284,7 +281,6 @@ func draw_two(p: int) -> bool:
 		return false
 	drawn = [stock.pop_back(), stock.pop_back()]
 	hands[p].append_array(drawn)
-	_recharge(p)
 	step = "give"
 	return true
 
@@ -298,8 +294,6 @@ func give(p: int, to: int, id: int) -> void:
 		return
 	hands[p].erase(c)
 	hands[to].append(c)
-	_recharge(p)
-	_recharge(to)
 	events.append({"t": "gift", "p": p, "to": to, "card": c})
 	_after_change(p)
 
@@ -313,7 +307,6 @@ func discard_card(p: int, id: int) -> void:
 		return
 	hands[p].erase(c)
 	discard.append(c)
-	_recharge(p)
 	events.append({"t": "discard", "p": p, "card": c})
 	_after_change(p)
 
