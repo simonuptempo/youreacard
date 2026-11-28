@@ -39,18 +39,8 @@ func _ready() -> void:
 	var sub := UI.label("a You're a Card game", Vector2(20, 210), Vector2(680, 44), 28, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 	sub.add_theme_font_override("font", UI.font(700))
 	add_child(sub)
-	# A fan of the four characters
-	var ranks := [11, 12, 13, 14]
-	var suits := ["S", "H", "C", "D"]
-	for i in 4:
-		var v := WarCardView.new()
-		v.size = Vector2(200, 280)
-		v.pivot_offset = Vector2(100, 560)
-		v.position = Vector2(260, 330)
-		v.rotation = deg_to_rad(-21 + i * 14)
-		v.setup({"id": 100 + i, "rank": ranks[i], "suit": suits[i]})
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_child(v)
+	# A war breaking out: two Kings tie, each with three cards face down behind it.
+	_face_off()
 	var how := UI.label("Win cards in War. Complete ranks in Piece.\nComplete all 13 sets. Collect the most to win!", Vector2(40, 700), Vector2(640, 100), 26, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	how.add_theme_font_override("font", UI.font(600))
 	add_child(how)
@@ -243,3 +233,58 @@ static func _rules_text(copy: String) -> RichTextLabel:
 	text.add_theme_constant_override("line_separation", 5)
 	text.add_theme_color_override("default_color", UI.TEXT)
 	return text
+
+
+## Two Kings squaring off, leaning in, three face-down cards behind each, a spark between.
+func _face_off() -> void:
+	for side in 2:
+		for k in 3:
+			var back := WarCardView.new()
+			back.size = Vector2(140, 196)
+			back.pivot_offset = Vector2(70, 196)
+			var lean := (-16 + k * 5) if side == 0 else (16 - k * 5)
+			back.position = Vector2(62 + k * 16, 424) if side == 0 else Vector2(518 - k * 16, 424)
+			back.rotation = deg_to_rad(lean)
+			back.setup({"id": 200 + side * 3 + k, "rank": 2, "suit": "S"}, true)
+			back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(back)
+	for side in 2:
+		var v := WarCardView.new()
+		v.name = "FaceOff%d" % side
+		v.size = Vector2(186, 260)
+		v.pivot_offset = Vector2(93, 260)
+		v.position = Vector2(146, 380) if side == 0 else Vector2(388, 380)
+		v.rotation = deg_to_rad(8 if side == 0 else -8)
+		v.setup({"id": 210 + side, "rank": 13, "suit": "S" if side == 0 else "H"})
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(v)
+	var spark := _Spark.new()
+	spark.name = "Spark"
+	spark.size = Vector2(110, 110)
+	spark.position = Vector2(305, 420)
+	spark.pivot_offset = spark.size / 2
+	add_child(spark)
+	var t := spark.create_tween().set_loops()
+	t.tween_property(spark, "scale", Vector2(1.12, 1.12), 0.6).set_trans(Tween.TRANS_SINE)
+	t.tween_property(spark, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_SINE)
+
+
+## A gold burst with "WAR!" in it, where the two cards meet.
+class _Spark extends Control:
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size / 2
+		var pts := PackedVector2Array()
+		var n := 12
+		for i in n * 2:
+			var a := i * PI / n - PI / 2
+			var r := size.x * (0.5 if i % 2 == 0 else 0.33)
+			pts.append(c + Vector2(cos(a), sin(a)) * r)
+		draw_colored_polygon(pts, Color("#e5483d"))
+		var inner := PackedVector2Array()
+		for p in pts:
+			inner.append(c + (p - c) * 0.8)
+		draw_colored_polygon(inner, Color("#ffce3a"))
+		draw_string(UI.font(900), Vector2(0, c.y + 9), "WAR!", HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, Color("#1b2038"))
