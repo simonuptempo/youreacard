@@ -3,8 +3,9 @@ extends RefCounted
 ## Yass Queen rules (no UI). Seat 0 is you.
 ##
 ## Everyone holds 10 cards. The Queens wait face down in their own pile.
-## Your turn: either DRAW (two cards into your hand, give any one card to an opponent,
-## then discard down to 10), or, once you have TARGET points in a suit, CALL A QUEEN.
+## Your turn: DRAW two cards into your hand, give any one card to an opponent, then
+## discard down to 10. Whenever you have TARGET points in a suit during your turn (even
+## right after drawing), you can CALL A QUEEN; a wrong one doesn't end your turn.
 ## Points in a suit: the values of your cards in that suit (2-10, J 11, K 13, A 14),
 ## minus 1 for every card of the other color.
 ## Each climb past 60 in a suit earns one draw from the Queen pile; to draw again, reach 60
@@ -28,6 +29,7 @@ var stock: Array = []
 var discard: Array = []
 var drawn: Array = []        # the two cards just drawn (for the table to show)
 var pending := {}            # a wrong queen waiting for "keep or release"
+var resume := "start"        # the step a turn goes back to after a wrong queen
 var turn := 0
 var turns := 0
 var step := "start"          # start, give, discard, queen
@@ -36,6 +38,9 @@ var winner := -1
 var how := ""                # crowned, summoned, lured, drawn, most points
 var events: Array = []
 var rng := RandomNumberGenerator.new()
+# Online: the server says whether you can call (only it can see the other hand).
+var remote_can_call := -1          # -1 local game, 0/1 from the server
+var remote_sure: Array = []
 
 
 func setup(player_names: Array, seed := 0) -> YQState:
@@ -66,6 +71,48 @@ func setup(player_names: Array, seed := 0) -> YQState:
 
 func players() -> int:
 	return names.size()
+
+
+## An online game as the server shows it to you (you are player 0; the other hand and
+## the piles are hidden). Only for showing the table: moves go to the server.
+static func from_view(v: Dictionary) -> YQState:
+	var g := YQState.new()
+	var card := func(c) -> Dictionary:
+		return {"id": int(c.get("id", 0)), "rank": int(c.get("rank", 0)), "suit": str(c.get("suit", ""))} if typeof(c) == TYPE_DICTIONARY and not c.is_empty() else {}
+	var cards := func(a) -> Array:
+		return (a if typeof(a) == TYPE_ARRAY else []).map(func(c): return card.call(c))
+	g.names = v.get("names", [])
+	for h in v.get("hands", []):
+		g.hands.append(cards.call(h))
+	g.held = v.get("held", []).map(func(q): return card.call(q))
+	g.used = [v.get("used", []).map(func(x): return str(x))]
+	for p in range(1, g.names.size()):
+		g.used.append([])
+	for i in int(v.get("queens_count", 0)):
+		g.queens.append({"id": -100 - i, "rank": 12, "suit": ""})
+	g.court = cards.call(v.get("court", []))
+	g.drawn = cards.call(v.get("drawn", []))
+	g.pending = card.call(v.get("pending", {}))
+	g.resume = str(v.get("resume", "start"))
+	g.turn = int(v.get("turn", 0))
+	g.turns = int(v.get("turns", 0))
+	g.step = str(v.get("step", "start"))
+	g.phase = str(v.get("phase", "play"))
+	g.winner = int(v.get("winner", -1))
+	g.how = str(v.get("how", ""))
+	g.events = []
+	for e in v.get("events", []):
+		var ev := {"t": str(e.get("t", "")), "p": int(e.get("p", -1))}
+		if e.has("to"): ev["to"] = int(e["to"])
+		if e.has("from"): ev["from"] = int(e["from"])
+		if e.has("card"): ev["card"] = card.call(e["card"])
+		if e.has("queen"): ev["queen"] = card.call(e["queen"])
+		if e.has("cards"): ev["cards"] = cards.call(e["cards"])
+		g.events.append(ev)
+	g.remote_can_call = 1 if bool(v.get("can_call", false)) else 0
+	var sure: Array = v.get("sure", [])
+	g.remote_sure = [] if sure.is_empty() else [str(sure[0]), str(sure[1]), int(sure[2])]
+	return g
 
 
 ## One deck (so one of each Queen) for 2-4 players.
@@ -141,8 +188,10 @@ func _recharge(p: int) -> void:
 
 ## Can this player call a queen now (60+ in a suit, and a queen to be had)?
 func can_call(p: int) -> bool:
-	if phase != "play" or turn != p or step != "start":
+	if phase != "play" or turn != p or not step in ["start", "give", "discard"]:
 		return false
+	if remote_can_call >= 0 and p == 0:
+		return remote_can_call == 1
 	if not _sure_win(p).is_empty():
 		return true
 	return not queens.is_empty() and not fresh_suits(p).is_empty()
@@ -150,6 +199,8 @@ func can_call(p: int) -> bool:
 
 ## A queen this player can claim outright: [where, suit, from] or [].
 func _sure_win(p: int) -> Array:
+	if remote_can_call >= 0 and p == 0:
+		return remote_sure
 	var ready := ready_suits(p)
 	if not held[p].is_empty() and held[p]["suit"] in ready:
 		return ["crowned", held[p]["suit"], p]
@@ -199,6 +250,7 @@ func call_queen(p: int) -> Dictionary:
 		events.append({"t": "drawn", "p": p, "queen": q2})
 		return {"result": "win", "queen": q2, "how": "drawn", "from": -1}
 	pending = q2
+	resume = step
 	step = "queen"
 	events.append({"t": "wrong", "p": p, "queen": q2})
 	return {"result": "wrong", "queen": q2, "how": "", "from": -1}
@@ -216,7 +268,7 @@ func queen_choice(p: int, keep: bool) -> void:
 		court.append(pending)
 	events.append({"t": "kept" if keep else "released", "p": p, "queen": pending})
 	pending = {}
-	_end_turn()
+	step = resume       # calling doesn't end your turn: carry on where you were
 
 
 ## Draw two cards into your hand.
@@ -392,19 +444,24 @@ func bot_keep_queen(p: int, care: float) -> bool:
 ## A whole computer turn. Returns the moves made.
 func bot_turn(p: int, care: float) -> Array:
 	var moves: Array = []
-	if can_call(p):
-		var r := call_queen(p)
-		moves.append({"t": "call", "r": r})
-		if r.get("result") == "wrong":
-			var k := bot_keep_queen(p, care)
-			queen_choice(p, k)
-			moves.append({"t": "queen_choice", "keep": k})
-		return moves
-	if not draw_two(p):
-		return moves
-	var gv := bot_give(p, care)
-	give(p, gv[0], gv[1])
-	moves.append({"t": "give", "to": gv[0], "id": gv[1]})
-	while step == "discard" and turn == p:
-		discard_card(p, bot_discard(p, care))
+	var guard := 0
+	while phase == "play" and turn == p and guard < 20:
+		guard += 1
+		if can_call(p):
+			var r := call_queen(p)
+			moves.append({"t": "call", "r": r})
+			if r.get("result") == "wrong":
+				var k := bot_keep_queen(p, care)
+				queen_choice(p, k)
+				moves.append({"t": "queen_choice", "keep": k})
+			continue
+		if step == "start":
+			if not draw_two(p):
+				return moves
+		elif step == "give":
+			var gv := bot_give(p, care)
+			give(p, gv[0], gv[1])
+			moves.append({"t": "give", "to": gv[0], "id": gv[1]})
+		elif step == "discard":
+			discard_card(p, bot_discard(p, care))
 	return moves

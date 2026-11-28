@@ -143,26 +143,9 @@ func show_settings() -> Control:
 	return o
 
 
-## Dire Straights online isn't built yet.
+## Play Online: invite a friend, join with a code, or find a player.
 func _online() -> void:
-	var o := Control.new()
-	o.name = "OnlineSoon"
-	o.set_anchors_preset(Control.PRESET_FULL_RECT)
-	o.mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.75)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	o.add_child(dim)
-	o.add_child(UI.panel(Vector2(60, 420), Vector2(600, 360), UI.PANEL, 24))
-	var h := UI.label("Online is coming soon", Vector2(80, 450), Vector2(560, 60), 34, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	h.add_theme_font_override("font", UI.font(900))
-	o.add_child(h)
-	o.add_child(UI.label("For now, play against the characters. Online Dire Straights with your friends is on its way!", Vector2(90, 520), Vector2(540, 120), 25, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-	var ok := UI.button("OK", Vector2(210, 670), Vector2(300, 80), UI.ACCENT, 30)
-	ok.add_theme_color_override("font_color", Color("#1b2038"))
-	ok.pressed.connect(o.queue_free)
-	o.add_child(ok)
-	add_child(o)
+	get_tree().change_scene_to_file("res://games/dire_straights/scenes/online.tscn")
 
 
 ## A row of buttons to pick one value ("Opponents: 1 2 3").

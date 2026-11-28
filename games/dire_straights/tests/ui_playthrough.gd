@@ -162,9 +162,8 @@ func run():
 	var label: String = current_scene.get_node("Play").accessibility_name
 	check(label.ends_with("+ 2 more"), "Play names three opponents: " + label)
 	current_scene.get_node("PlayOnline").pressed.emit()
-	check(current_scene.get_node_or_null("OnlineSoon") != null, "online: coming soon")
-	current_scene.get_node("Rules").pressed.emit()
-	await shot("ds-rules")
+	await create_timer(0.5).timeout
+	check(current_scene.get_script().resource_path.ends_with("online_menu.gd"), "Play Online opens the online menu")
 	check(finals >= 3, "a final pass in every game (%d)" % finals)
 	if fails == 0: print("DIRE STRAIGHTS UI OK: 2-4 players by tapping, final pass, results, sudden death, menu, rules")
 	quit(1 if fails else 0)

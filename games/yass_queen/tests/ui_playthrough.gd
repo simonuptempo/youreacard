@@ -44,6 +44,7 @@ func run():
 		var my_turns := 0
 		var calls := 0
 		var wrongs := 0
+		var mid_calls := 0
 		while g.phase == "play" and my_turns < 200:
 			await idle(sc)
 			if g.phase != "play":
@@ -66,23 +67,29 @@ func run():
 					wq.get_node("KeepQueen" if k else "ReleaseQueen").pressed.emit()
 					await process_frame
 				continue
-			check(sc._layer.get_node("DrawFrame").visible, "step 1: the draw pile blinks")
-			check(sc._prompt.text == "Step 1: Draw two cards", "step 1 prompt: " + sc._prompt.text)
-			sc._layer.get_node("Pile").tapped.emit(null)
-			await idle(sc)
-			check(g.step == "give" and sc._layer.get_node("HandFrame").visible, "step 2: give, your cards blink")
-			check(sc._prompt.text.begins_with("Step 2: Give one card to"), "step 2 prompt: " + sc._prompt.text)
-			var gv: Array = g.bot_give(0, 1.0)
-			sc._cols.get_node("Card%d" % gv[1]).tapped.emit(null)
-			var gp = sc._cols.get_node_or_null("GivePop%d" % gv[0])
-			check(gp != null, "a Give button per opponent by the card")
-			if n == 2 and my_turns == 1:
-				await shot("yq-give")
-			if gp == null:
-				break
-			gp.pressed.emit()
-			await idle(sc)
-			while g.step == "discard" and g.turn == 0:
+			if g.step == "start":
+				check(sc._layer.get_node("DrawFrame").visible, "step 1: the draw pile blinks")
+				check(sc._prompt.text == "Step 1: Draw two cards", "step 1 prompt: " + sc._prompt.text)
+				sc._layer.get_node("Pile").tapped.emit(null)
+				await idle(sc)
+				check(g.step == "give" and sc._layer.get_node("HandFrame").visible, "step 2: give, your cards blink")
+				if g.can_call(0):
+					check(sc._layer.get_node("QueenFrame").visible and sc._prompt.text.contains("Tap the Queen pile"), "crossed 60 mid-turn: the Queen pile blinks")
+					mid_calls += 1
+					continue
+			if g.step == "give":
+				check(sc._prompt.text.begins_with("Step 2: Give one card to"), "step 2 prompt: " + sc._prompt.text)
+				var gv: Array = g.bot_give(0, 1.0)
+				sc._cols.get_node("Card%d" % gv[1]).tapped.emit(null)
+				var gp = sc._cols.get_node_or_null("GivePop%d" % gv[0])
+				check(gp != null, "a Give button per opponent by the card")
+				if n == 2 and my_turns == 1:
+					await shot("yq-give")
+				if gp == null:
+					break
+				gp.pressed.emit()
+				await idle(sc)
+			while g.step == "discard" and g.turn == 0 and not g.can_call(0):
 				check(sc._prompt.text.begins_with("Step 3: Discard"), "step 3 prompt: " + sc._prompt.text)
 				var id: int = g.bot_discard(0, 1.0)
 				sc._cols.get_node("Card%d" % id).tapped.emit(null)
@@ -108,7 +115,7 @@ func run():
 		for p in g.players():
 			check(g.hands[p].size() >= YQState.HAND, "hand sizes")
 		await shot("yq-results-%d" % n)
-		print("%d opponents: winner %s by %s after %d of your turns (%d calls, %d wrong queens)" % [n, g.names[g.winner], g.how, my_turns, calls, wrongs])
+		print("%d opponents: winner %s by %s after %d of your turns (%d calls, %d mid-turn, %d wrong queens)" % [n, g.names[g.winner], g.how, my_turns, calls, mid_calls, wrongs])
 	# Animated: a couple of real turns with cards flying.
 	YQP.opponents = 2
 	change_scene_to_file("res://games/yass_queen/scenes/game.tscn")

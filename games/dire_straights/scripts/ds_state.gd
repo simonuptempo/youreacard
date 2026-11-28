@@ -73,6 +73,30 @@ func players() -> int:
 	return names.size()
 
 
+## An online game as the server shows it to you (you are player 0; the other hand is
+## hidden until the end). Only for showing the table: moves go to the server.
+static func from_view(v: Dictionary) -> DSState:
+	var g := DSState.new()
+	var card := func(c) -> Dictionary:
+		return {"id": int(c.get("id", 0)), "rank": int(c.get("rank", 0)), "suit": str(c.get("suit", ""))} if typeof(c) == TYPE_DICTIONARY and not c.is_empty() else {}
+	g.names = v.get("names", [])
+	g.hands = []
+	for h in v.get("hands", []):
+		g.hands.append(h.map(func(c): return card.call(c)))
+	g.discard = v.get("discard", []).map(func(c): return card.call(c))
+	g.round = int(v.get("round", 1))
+	g.turn = int(v.get("turn", 0))
+	g.step = str(v.get("step", "take"))
+	g.phase = str(v.get("phase", "play"))
+	g.contenders = v.get("contenders", []).map(func(x): return int(x))
+	g.winners = v.get("winners", []).map(func(x): return int(x))
+	g.sudden_rounds = int(v.get("sudden_rounds", 0))
+	g.events = []
+	for e in v.get("events", []):
+		g.events.append({"p": int(e.get("p", -1)), "text": str(e.get("text", "")), "kind": str(e.get("kind", "")), "card": card.call(e.get("card", {})), "round": int(e.get("round", 1))})
+	return g
+
+
 func left_of(p: int) -> int:
 	return (p + 1) % players()
 

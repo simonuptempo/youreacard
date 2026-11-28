@@ -37,6 +37,13 @@ var _from := {}               # id -> who gave it to you (since your last draw)
 var _busy := false            # the computer is playing
 var _animating := false
 var _speed := 1.0
+# Online (YQOnline.game_id set when opening the table)
+const POLL := 2.5
+var _online := false
+var _game_id := ""
+var _move_count := 0
+var _seen := 0                # events already shown
+var _polling := false
 
 
 func _ready() -> void:
@@ -45,22 +52,37 @@ func _ready() -> void:
 	bg.color = Color("#221830")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	var rng := RandomNumberGenerator.new()
-	var s := OS.get_environment("YQ_SEED")
-	rng.seed = int(s) if s != "" else randi()
-	var opponents := YQPlay.take_next(rng)
-	var names: Array = [Profile.display_name if Profile.display_name != "" else "You"]
-	bots = [{}]
-	for o in opponents:
-		names.append(Profile.face_name(o["role"]))
-		bots.append(o)
-	g = YQState.new().setup(names, rng.randi())
+	if YQOnline.game_id != "":
+		_online = true
+		_game_id = YQOnline.game_id
+		YQOnline.game_id = ""
+		var loading := UI.label("Loading your game…", Vector2(0, 560), Vector2(720, 80), 32, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		add_child(loading)
+		var r := await YQOnline.call_fn(Online, "state", {"game_id": _game_id})
+		loading.queue_free()
+		if not r["ok"]:
+			_fatal(r["error"])
+			return
+		_adopt(r["data"])
+		_seen = g.events.size()
+		bots = [{}, {"role": "", "care": 0.0}]
+	else:
+		var rng := RandomNumberGenerator.new()
+		var s := OS.get_environment("YQ_SEED")
+		rng.seed = int(s) if s != "" else randi()
+		var opponents := YQPlay.take_next(rng)
+		var names: Array = [Profile.display_name if Profile.display_name != "" else "You"]
+		bots = [{}]
+		for o in opponents:
+			names.append(Profile.face_name(o["role"]))
+			bots.append(o)
+		g = YQState.new().setup(names, rng.randi())
 	_speed = 0.5 if _fast_pref() else 1.0
 	if OS.get_environment("YQ_FAST") != "":
 		_speed = 0.0
 	var back := UI.button("‹", Vector2(16, 28), Vector2(64, 64), DARK, 40)
 	back.name = "Back"
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://games/yass_queen/scenes/main.tscn"))
+	back.pressed.connect(_leave)
 	add_child(back)
 	_top = UI.label("Yass Queen", Vector2(96, 32), Vector2(460, 56), 36, UI.ACCENT)
 	_top.add_theme_font_override("font", UI.font(900))
@@ -76,6 +98,121 @@ func _ready() -> void:
 	add_child(help)
 	_build()
 	_refresh()
+	if _online:
+		if g.phase == "over":
+			_show_results()
+		elif g.step == "queen" and g.turn == ME and not g.pending.is_empty():
+			_wrong_queen(g.pending)
+		_poll_loop()
+
+
+func _leave() -> void:
+	_online = false     # stops polling
+	get_tree().change_scene_to_file("res://games/yass_queen/scenes/online.tscn" if _game_id != "" else "res://games/yass_queen/scenes/main.tscn")
+
+
+func _fatal(text: String) -> void:
+	add_child(UI.label(text, Vector2(40, 520), Vector2(640, 120), 28, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	var b := UI.button("Back", Vector2(210, 680), Vector2(300, 80), DARK, 28)
+	b.pressed.connect(_leave)
+	add_child(b)
+
+
+# ------------------------------------------------------------------ online
+
+## Take the server's view of the game (you are player 0 in it).
+func _adopt(data: Dictionary) -> void:
+	g = YQState.from_view(data["view"])
+	_move_count = int(data.get("move_count", 0))
+
+
+## Send one of your moves; the server's answer becomes the table. False if refused.
+func _remote(m: Dictionary) -> bool:
+	_animating = true
+	var r := await YQOnline.call_fn(Online, "act", {"game_id": _game_id, "move": m})
+	_animating = false
+	if not r["ok"]:
+		_say(str(r["error"]))
+		await _poll_once(true)
+		return false
+	_adopt(r["data"])
+	return true
+
+
+func _poll_loop() -> void:
+	if _polling:
+		return
+	_polling = true
+	while _online and is_inside_tree():
+		await get_tree().create_timer(POLL).timeout
+		if not _online or not is_inside_tree():
+			break
+		if _busy or _animating or g.phase == "over" or get_node_or_null("WrongQueen") != null:
+			continue
+		await _poll_once()
+	_polling = false
+
+
+## Fetch the game; if the other player moved, show their moves, then the new table.
+func _poll_once(force := false) -> void:
+	var r := await YQOnline.call_fn(Online, "state", {"game_id": _game_id})
+	if not r["ok"] or not is_inside_tree():
+		return
+	if int(r["data"].get("move_count", 0)) == _move_count and not force:
+		return
+	var view := YQState.from_view(r["data"]["view"])
+	var fresh: Array = view.events.slice(_seen)
+	_busy = true
+	await _replay(fresh)
+	_adopt(r["data"])
+	_seen = g.events.size()
+	_busy = false
+	_refresh()
+	if g.phase == "over":
+		_show_results()
+
+
+## Show the other player's moves with the same animations as the computer players.
+func _replay(events: Array) -> void:
+	var chip: _Chip = _chips[0]
+	for e in events:
+		if e["p"] != 1:
+			continue
+		match e["t"]:
+			"draw":
+				chip.action = "drew two"
+				Sfx.play("draw")
+				_fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT, _chip_rect(1), true, true, false)
+				await _fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT.grow(-6), _chip_rect(1), true, true, true, 0.5)
+			"gift":
+				var c: Dictionary = e["card"]
+				chip.action = "gave you a card"
+				Sfx.play("card_play")
+				await _fly(c, _chip_rect(1), _col_rect(c["suit"]), true, false)
+				_from[int(c["id"])] = g.names[1]
+				_say("%s gave you the %s of %s." % [g.names[1], YQState.rank_name(c["rank"]), YQState.suit_name(c["suit"])])
+			"discard":
+				var d: Dictionary = e["card"]
+				chip.action = "discarded"
+				await _fly(d, _chip_rect(1), Rect2(DRAW_RECT.position + Vector2(30, 40), Vector2(70, 98)), false, false)
+			"wrong", "drawn", "summoned", "lured", "crowned":
+				var q: Dictionary = e["queen"]
+				chip.action = "called a queen (%d+)" % YQState.TARGET
+				var from := QUEEN_RECT
+				if e["t"] == "summoned":
+					from = Rect2(COURT_POS + Vector2(8, 28), Vector2(92, 128))
+				elif e["t"] == "lured":
+					from = MINE_RECT
+				elif e["t"] == "crowned":
+					from = _chip_rect(1)
+				_say("%s calls a queen…" % g.names[1])
+				await _reveal(q, from, e["t"] in ["wrong", "drawn"])
+			"kept", "released":
+				var q2: Dictionary = e["queen"]
+				chip.action = "kept a queen" if e["t"] == "kept" else "released a queen"
+				_say("The Queen of %s wasn't the one. %s %s." % [YQState.suit_name(q2["suit"]), g.names[1], "keeps her" if e["t"] == "kept" else "releases her to the Court"])
+				await _fly(q2, Rect2(255, 250, 210, 294), _chip_rect(1) if e["t"] == "kept" else _court_rect(), false, false)
+		await _wait(0.12)
 
 
 # ------------------------------------------------------------------ layout
@@ -95,6 +232,7 @@ func _build() -> void:
 		chip.position = Vector2(24 + i * (w + 10), 106)
 		chip.size = Vector2(w, 136)
 		chip.role = bots[i + 1]["role"]
+		chip.title = g.names[i + 1]
 		chip.tapped.connect(_give_to.bind(i + 1))
 		_layer.add_child(chip)
 		_chips.append(chip)
@@ -236,7 +374,7 @@ func _sync_court() -> void:
 
 func _sync_frames() -> void:
 	var mine := _my_turn()
-	var calling := mine and g.step == "start" and g.can_call(ME)
+	var calling := mine and g.can_call(ME)      # any time in your turn, even mid-turn
 	(_layer.get_node("DrawFrame") as Control).visible = mine and g.step == "start" and not calling
 	(_layer.get_node("QueenFrame") as Control).visible = calling
 	(_layer.get_node("ChipFrame") as Control).visible = false
@@ -255,6 +393,12 @@ func _sync_prompt() -> void:
 		if g.turn != ME:
 			_prompt.text = "%s's turn…" % g.names[g.turn]
 			_prompt.add_theme_color_override("font_color", UI.MUTED)
+		return
+	if g.can_call(ME) and g.step != "start":
+		# Crossed 60 mid-turn: you can call right now, then carry on.
+		var ready2: Array = g.ready_suits(ME)
+		_prompt.text = "%d+ in %s! Tap the Queen pile to call a queen" % [YQState.TARGET, YQState.suit_name(ready2[0]) if not ready2.is_empty() else ""]
+		_sub.text = "Or keep going: " + ("give one card to an opponent." if g.step == "give" else "discard down to 10.")
 		return
 	match g.step:
 		"start":
@@ -391,7 +535,16 @@ func _court_rect() -> Rect2:
 func _draw_cards() -> void:
 	if not _my_turn() or g.step != "start":
 		return
-	if not g.draw_two(ME):
+	if _online:
+		if not await _remote({"t": "draw"}):
+			_refresh()
+			return
+		_seen = g.events.size()
+		if g.phase == "over":
+			_refresh()
+			_show_results()
+			return
+	elif not g.draw_two(ME):
 		_refresh()
 		if g.phase == "over":
 			_show_results()
@@ -424,7 +577,13 @@ func _give_to(p: int) -> void:
 	var v: Control = _cols.get_node_or_null("Card%d" % _selected)
 	var from := Rect2(v.position, v.size) if v else DRAW_RECT
 	var c := g._card(ME, _selected)
-	g.give(ME, p, _selected)
+	if _online:
+		if not await _remote({"t": "give", "id": _selected}):
+			_refresh()
+			return
+		_seen = g.events.size()
+	else:
+		g.give(ME, p, _selected)
 	_selected = -1
 	Sfx.play("card_play")
 	_animating = true
@@ -443,7 +602,13 @@ func _discard() -> void:
 	var v: Control = _cols.get_node_or_null("Card%d" % _selected)
 	var from := Rect2(v.position, v.size) if v else DRAW_RECT
 	var card := g._card(ME, _selected)
-	g.discard_card(ME, _selected)
+	if _online:
+		if not await _remote({"t": "discard", "id": _selected}):
+			_refresh()
+			return
+		_seen = g.events.size()
+	else:
+		g.discard_card(ME, _selected)
 	_selected = -1
 	Sfx.play("card_play")
 	_animating = true
@@ -458,7 +623,8 @@ func _discard() -> void:
 func _end_my_turn() -> void:
 	_new_ids = []
 	_refresh()
-	_run_bots()
+	if not _online:      # online, the other player's moves arrive by polling
+		_run_bots()
 
 
 func _call() -> void:
@@ -467,7 +633,16 @@ func _call() -> void:
 	_selected = -1
 	_new_ids = []
 	_from = {}
-	var r := g.call_queen(ME)
+	var r: Dictionary
+	if _online:
+		if not await _remote({"t": "call"}):
+			_refresh()
+			return
+		_seen = g.events.size()
+		var e: Dictionary = g.events[-1]
+		r = {"result": "wrong" if e["t"] == "wrong" else "win", "queen": e["queen"], "how": "" if e["t"] == "wrong" else e["t"], "from": int(e.get("from", -1))}
+	else:
+		r = g.call_queen(ME)
 	Sfx.play("draw")
 	_animating = true
 	_refresh()
@@ -519,13 +694,19 @@ func _wrong_queen(q: Dictionary) -> void:
 	o.add_child(UI.label("Anyone with %d in %s can summon her from there." % [YQState.TARGET, YQState.suit_name(q["suit"])], Vector2(70, 896), Vector2(580, 60), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 	var pick := func(k: bool):
 		o.queue_free()
-		g.queen_choice(ME, k)
+		if _online:
+			if not await _remote({"t": "queen", "keep": k}):
+				_refresh()
+				return
+			_seen = g.events.size()
+		else:
+			g.queen_choice(ME, k)
 		Sfx.play("card_play")
 		_say(("You kept the Queen of %s. She sits face up by the piles, where everyone can see her." if k else "You released the Queen of %s to the Court.") % YQState.suit_name(q["suit"]))
 		_refresh()
 		if k:
 			await _fly(q, Rect2(255, 250, 210, 294), MINE_RECT, false, false)
-		_run_bots()
+		_refresh()       # calling doesn't end your turn: carry on
 	keep.pressed.connect(pick.bind(true))
 	rel.pressed.connect(pick.bind(false))
 
@@ -566,13 +747,18 @@ func _run_bots() -> void:
 			await _fly(q, Rect2(255, 250, 210, 294), _chip_rect(p) if keep else _court_rect(), false, false)
 			_refresh()
 			continue
-		if not g.draw_two(p):
-			break
-		Sfx.play("draw")
-		chip.action = "drew two"
-		_refresh()
-		_fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT, _chip_rect(p), true, true, false)
-		await _fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT.grow(-6), _chip_rect(p), true, true, true, 0.5)
+		if g.step == "start":
+			if not g.draw_two(p):
+				break
+			Sfx.play("draw")
+			chip.action = "drew two"
+			_refresh()
+			_fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT, _chip_rect(p), true, true, false)
+			await _fly({"id": -1, "rank": 2, "suit": "S"}, DRAW_RECT.grow(-6), _chip_rect(p), true, true, true, 0.5)
+			if g.can_call(p):
+				continue      # crossed 60 with the draw: call right away
+		if g.step != "give":
+			continue
 		var gv: Array = g.bot_give(p, care)
 		var to: int = gv[0]
 		var c := g._card(p, gv[1])
@@ -652,14 +838,16 @@ func _show_results() -> void:
 		row.queen = g.held[p]
 		o.add_child(row)
 		y += 86
-	var again := UI.button("Play again", Vector2(110, 1064), Vector2(500, 90), UI.ACCENT, 34)
+	var again := UI.button("Play again" if not _online else "Your games", Vector2(110, 1064), Vector2(500, 90), UI.ACCENT, 34)
 	again.name = "Again"
 	again.add_theme_color_override("font_color", Color("#1b2038"))
-	again.pressed.connect(func(): get_tree().reload_current_scene())
+	again.pressed.connect(func(): get_tree().reload_current_scene() if not _online else _leave())
 	o.add_child(again)
 	var menu := UI.button("Menu", Vector2(210, 1170), Vector2(300, 70), DARK, 26)
 	menu.name = "Menu"
-	menu.pressed.connect(func(): get_tree().change_scene_to_file("res://games/yass_queen/scenes/main.tscn"))
+	menu.pressed.connect(func():
+		_online = false
+		get_tree().change_scene_to_file("res://games/yass_queen/scenes/main.tscn"))
 	o.add_child(menu)
 	Sfx.play("grand" if w == ME else "lose")
 
@@ -742,7 +930,7 @@ func _show_settings() -> Control:
 			_speed = 0.5 if v == "Fast" else 1.0)
 	var leave := UI.button("Leave game", Vector2(110, 660), Vector2(500, 80), DARK, 28)
 	leave.name = "Leave"
-	leave.pressed.connect(func(): get_tree().change_scene_to_file("res://games/yass_queen/scenes/main.tscn"))
+	leave.pressed.connect(_leave)
 	o.add_child(leave)
 	var done := UI.button("Done", Vector2(210, 780), Vector2(300, 90), UI.ACCENT, 32)
 	done.name = "Done"
@@ -795,6 +983,13 @@ class _Chip extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		if role == "":       # an online player: their initial in a circle
+			_face = _Initial.new()
+			_face.size = Vector2(52, 52)
+			_face.position = Vector2(8, 8)
+			_face.set("who", title)
+			add_child(_face)
+			return
 		var rank := 2
 		for r in SSCards.CHARACTERS:
 			if SSCards.CHARACTERS[r]["role"] == role:
@@ -884,3 +1079,15 @@ class _ResultRow extends Control:
 			var qc := Color("#e5483d") if YQState.color(queen["suit"]) == "R" else Color("#eae6f2")
 			draw_string(UI.font(800), Vector2(430, 46), "Queen", HORIZONTAL_ALIGNMENT_LEFT, 90, 20, GOLD)
 			SSCardView.suit_on(self, queen["suit"], Vector2(530, 38), 11, qc)
+
+
+
+class _Initial extends Control:
+	var who := ""
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_circle(size / 2, size.x / 2, Color("#4c8dff"))
+		draw_string(UI.font(900), Vector2(0, size.y * 0.68), who.left(1).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, size.x, int(size.x * 0.5), Color.WHITE)

@@ -39,6 +39,14 @@ var _busy := false            # the computer is playing
 var _animating := false       # one of your cards is on its way
 var _speed := 1.0
 var _shown_over := false
+# Online (DSOnline.game_id set when opening the table)
+const POLL := 2.5
+var _online := false
+var _game_id := ""
+var _move_count := 0
+var _seen := 0                # events already shown
+var _final_waiting := false   # you've picked your final pass; the other player hasn't
+var _polling := false
 
 
 func _ready() -> void:
@@ -47,22 +55,37 @@ func _ready() -> void:
 	bg.color = Color("#1d1830")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	var rng := RandomNumberGenerator.new()
-	var s := OS.get_environment("DS_SEED")
-	rng.seed = int(s) if s != "" else randi()
-	var opponents := DSPlay.take_next(rng)
-	var names: Array = [Profile.display_name if Profile.display_name != "" else "You"]
-	bots = [{}]
-	for o in opponents:
-		names.append(Profile.face_name(o["role"]))
-		bots.append(o)
-	g = DSState.new().setup(names, rng.randi())
+	if DSOnline.game_id != "":
+		_online = true
+		_game_id = DSOnline.game_id
+		DSOnline.game_id = ""
+		var loading := UI.label("Loading your game…", Vector2(0, 560), Vector2(720, 80), 32, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+		add_child(loading)
+		var r := await DSOnline.call_fn(Online, "state", {"game_id": _game_id})
+		loading.queue_free()
+		if not r["ok"]:
+			_fatal(r["error"])
+			return
+		_adopt(r["data"])
+		_seen = g.events.size()
+		bots = [{}, {"role": "", "care": 0.0}]
+	else:
+		var rng := RandomNumberGenerator.new()
+		var s := OS.get_environment("DS_SEED")
+		rng.seed = int(s) if s != "" else randi()
+		var opponents := DSPlay.take_next(rng)
+		var names: Array = [Profile.display_name if Profile.display_name != "" else "You"]
+		bots = [{}]
+		for o in opponents:
+			names.append(Profile.face_name(o["role"]))
+			bots.append(o)
+		g = DSState.new().setup(names, rng.randi())
 	_speed = 0.5 if _fast_pref() else 1.0
 	if OS.get_environment("DS_FAST") != "":
 		_speed = 0.0
 	var back := UI.button("‹", Vector2(16, 28), Vector2(64, 64), DARK, 40)
 	back.name = "Back"
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))
+	back.pressed.connect(_leave)
 	add_child(back)
 	_top = UI.label("", Vector2(96, 32), Vector2(460, 56), 36, UI.ACCENT)
 	_top.add_theme_font_override("font", UI.font(900))
@@ -81,6 +104,135 @@ func _ready() -> void:
 	add_child(help)
 	_build()
 	_refresh()
+	if _online:
+		if g.phase == "over":
+			_show_results()
+		elif g.phase == "sudden" and g.turn == ME and g.step == "take" and g.events.size() > 0 and g.events[-1]["kind"] == "sudden":
+			_sudden_death()
+		_poll_loop()
+
+
+func _leave() -> void:
+	_online = false     # stops polling
+	get_tree().change_scene_to_file("res://games/dire_straights/scenes/online.tscn" if _game_id != "" else "res://games/dire_straights/scenes/main.tscn")
+
+
+func _fatal(text: String) -> void:
+	add_child(UI.label(text, Vector2(40, 520), Vector2(640, 120), 28, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+	var b := UI.button("Back", Vector2(210, 680), Vector2(300, 80), DARK, 28)
+	b.pressed.connect(_leave)
+	add_child(b)
+
+
+# ------------------------------------------------------------------ online
+
+## Take the server's view of the game (you are player 0 in it).
+func _adopt(data: Dictionary) -> void:
+	g = DSState.from_view(data["view"])
+	_move_count = int(data.get("move_count", 0))
+	_final_waiting = bool(data["view"].get("final_waiting", false))
+
+
+## Send one of your moves; the server's answer becomes the table. False if refused.
+func _remote(m: Dictionary) -> bool:
+	var r := await DSOnline.call_fn(Online, "act", {"game_id": _game_id, "move": m})
+	if not r["ok"]:
+		_say(str(r["error"]))
+		await _poll_once(true)
+		return false
+	_adopt(r["data"])
+	return true
+
+
+func _poll_loop() -> void:
+	if _polling:
+		return
+	_polling = true
+	while _online and is_inside_tree():
+		await get_tree().create_timer(POLL).timeout
+		if not _online or not is_inside_tree():
+			break
+		if _busy or _animating or g.phase == "over":
+			continue
+		await _poll_once()
+	_polling = false
+
+
+## Fetch the game; if the other player moved, show their moves, then the new table.
+func _poll_once(force := false) -> void:
+	var r := await DSOnline.call_fn(Online, "state", {"game_id": _game_id})
+	if not r["ok"] or not is_inside_tree():
+		return
+	if int(r["data"].get("move_count", 0)) == _move_count and not force:
+		return
+	var phase_before := g.phase
+	var round_before := g.round
+	var view := DSState.from_view(r["data"]["view"])
+	var fresh: Array = view.events.slice(_seen)
+	_busy = true
+	await _replay(fresh)
+	_adopt(r["data"])
+	_seen = g.events.size()
+	_busy = false
+	_refresh()
+	_after_online(phase_before, round_before)
+
+
+func _after_online(phase_before: String, round_before: int) -> void:
+	if g.phase == "over":
+		await _wait(0.6)
+		_show_results()
+	elif g.phase == "sudden" and phase_before != "sudden":
+		_sudden_death()
+	elif g.turn == ME and g.step == "final" and not _final_waiting:
+		_say("That's the last turn. Final pass: you both pass one card at the same time, then hands are revealed.")
+	else:
+		_round_started(round_before, phase_before)
+
+
+## Show the other player's moves (and a finished final pass) with the usual animations.
+func _replay(events: Array) -> void:
+	var finals: Array = events.filter(func(e): return e["kind"] == "final")
+	var chip: _Chip = _chips[0]
+	for e in events:
+		if e["p"] != 1 or e["kind"] == "final":
+			continue
+		var c: Dictionary = e["card"]
+		match e["kind"]:
+			"take_down":
+				chip.action = "took face-down"
+				Sfx.play("draw")
+				await _fly({"id": -1, "rank": 2, "suit": "S"}, PILE_RECT, _off_top(1), true, true)
+			"take_up":
+				chip.action = "took the %s" % DSState.rank_name(c["rank"])
+				Sfx.play("draw")
+				await _fly(c, DISCARD_RECT, _off_top(1), false, false)
+			"pass":
+				chip.action = "passed to you"
+				await _fly(c, _chip_rect(1), _col_rect(int(c["rank"])), true, false)
+				_new_rank = int(c["rank"])
+				_say("%s passed you a %s." % [g.names[1], DSState.rank_name(c["rank"])])
+			"discard":
+				chip.action = "discarded a %s" % DSState.rank_name(c["rank"])
+				Sfx.play("card_play")
+				await _fly(c, _chip_rect(1), DISCARD_RECT, true, false)
+				_sync_piles(c)
+		await _wait(0.15)
+	if finals.size() >= 2:
+		var mine: Dictionary = {}
+		var theirs: Dictionary = {}
+		for e in finals:
+			if e["p"] == ME:
+				mine = e["card"]
+			else:
+				theirs = e["card"]
+		Sfx.play("card_play")
+		if not mine.is_empty():
+			_fly(mine, _col_rect(int(mine["rank"])), _chip_rect(1), false, true, false)
+		if not theirs.is_empty():
+			await _fly(theirs, _chip_rect(1), _col_rect(int(theirs["rank"])), true, false)
+			_new_rank = int(theirs["rank"])
+			_say("Final pass: %s passed you a %s." % [g.names[1], DSState.rank_name(theirs["rank"])])
 
 
 # ------------------------------------------------------------------ layout
@@ -98,6 +250,7 @@ func _build() -> void:
 		chip.position = Vector2(24 + i * (w + 10), 112)
 		chip.size = Vector2(w, 100)
 		chip.role = bots[i + 1]["role"]
+		chip.title = g.names[i + 1]
 		_layer.add_child(chip)
 		_chips.append(chip)
 	_score_box = Panel.new()
@@ -211,7 +364,7 @@ func _sync_piles(top = null) -> void:
 
 
 func _my_turn() -> bool:
-	return g.phase != "over" and (g.turn == ME or g.step == "final") and not _busy and not _animating
+	return g.phase != "over" and (g.turn == ME or g.step == "final") and not _busy and not _animating and not _final_waiting
 
 
 func _sync_prompt() -> void:
@@ -224,6 +377,10 @@ func _sync_prompt() -> void:
 	_prompt.add_theme_color_override("font_color", UI.ACCENT)
 	if g.phase == "over":
 		_prompt.text = "Game over"
+		return
+	if _final_waiting:
+		_prompt.text = "Waiting for %s's final pass…" % g.names[1]
+		_prompt.add_theme_color_override("font_color", UI.MUTED)
 		return
 	if not _my_turn():
 		_prompt.text = "%s's turn…" % g.names[g.turn]
@@ -389,10 +546,27 @@ func _take(from: String) -> void:
 	if not _my_turn() or g.step != "take":
 		return
 	var top := g.top_discard()
-	if not g.take(ME, from):
-		return
+	var c: Dictionary
+	if _online:
+		var before: Array = g.hands[ME].map(func(x): return int(x["id"]))
+		_animating = true
+		var ok := await _remote({"t": "take", "from": from})
+		_animating = false
+		if not ok:
+			_refresh()
+			return
+		_seen = g.events.size()
+		for x in g.hands[ME]:
+			if not int(x["id"]) in before:
+				c = x
+		if c.is_empty():
+			_refresh()
+			return
+	else:
+		if not g.take(ME, from):
+			return
+		c = g.hands[ME][-1]
 	Sfx.play("draw")
-	var c: Dictionary = g.hands[ME][-1]
 	_selected = -1
 	_new_rank = int(c["rank"])
 	_animating = true
@@ -421,7 +595,16 @@ func _confirm() -> void:
 		return
 	if g.step == "pass":
 		var to := g.left_of(ME)
-		g.pass_card(ME, int(card["id"]))
+		if _online:
+			_animating = true
+			var ok := await _remote({"t": "pass", "id": int(card["id"])})
+			_animating = false
+			_seen = g.events.size()
+			if not ok:
+				_refresh()
+				return
+		else:
+			g.pass_card(ME, int(card["id"]))
 		Sfx.play("card_play")
 		if _new_rank == rank and _card_of(ME, rank).is_empty():
 			_new_rank = -1
@@ -435,7 +618,16 @@ func _confirm() -> void:
 		var round_before := g.round
 		var phase_before := g.phase
 		var top_before := g.top_discard()
-		g.discard_card(ME, int(card["id"]))
+		if _online:
+			_animating = true
+			var ok := await _remote({"t": "discard", "id": int(card["id"])})
+			_animating = false
+			_seen = g.events.size()
+			if not ok:
+				_refresh()
+				return
+		else:
+			g.discard_card(ME, int(card["id"]))
 		Sfx.play("card_play")
 		_new_rank = -1
 		_animating = true
@@ -449,6 +641,28 @@ func _confirm() -> void:
 
 ## Everyone passes one card left at once; then hands are scored.
 func _final_pass(mine: Dictionary) -> void:
+	if _online:
+		var phase_was := g.phase
+		var round_was := g.round
+		var n := g.events.size()
+		_animating = true
+		var ok := await _remote({"t": "final", "id": int(mine["id"])})
+		_animating = false
+		if not ok:
+			_refresh()
+			return
+		var fresh: Array = g.events.slice(n)
+		_seen = g.events.size()
+		if _final_waiting:
+			_refresh()
+			_say("Waiting for %s to make their final pass…" % g.names[1])
+			return
+		_busy = true
+		await _replay(fresh)
+		_busy = false
+		_refresh()
+		_after_online(phase_was, round_was)
+		return
 	var cards: Array = [mine]
 	for p in range(1, g.players()):
 		cards.append(_card_by_id(p, g.bot_final_choice(p, float(bots[p]["care"]))))
@@ -499,6 +713,9 @@ func _after_turn(round_before: int, phase_before: String) -> void:
 	if g.phase == "over":
 		_refresh()
 		_show_results()
+		return
+	if _online:
+		_refresh()       # the other player's moves arrive by polling
 		return
 	if g.turn != ME:
 		_run_bots()
@@ -629,7 +846,7 @@ func _show_settings() -> Control:
 			_speed = 0.5 if v == "Fast" else 1.0)
 	var leave := UI.button("Leave game", Vector2(110, 660), Vector2(500, 80), DARK, 28)
 	leave.name = "Leave"
-	leave.pressed.connect(func(): get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))
+	leave.pressed.connect(_leave)
 	o.add_child(leave)
 	var done := UI.button("Done", Vector2(210, 780), Vector2(300, 90), UI.ACCENT, 32)
 	done.name = "Done"
@@ -721,12 +938,15 @@ func _show_results() -> void:
 		row.winner = p in g.winners
 		o.add_child(row)
 		y += 170
-	var again := UI.button("Play again", Vector2(110, 1064), Vector2(500, 90), UI.ACCENT, 34)
+	var again := UI.button("Play again" if not _online else "Your games", Vector2(110, 1064), Vector2(500, 90), UI.ACCENT, 34)
+	again.name = "Again"
 	again.add_theme_color_override("font_color", Color("#1b2038"))
-	again.pressed.connect(func(): get_tree().reload_current_scene())
+	again.pressed.connect(func(): get_tree().reload_current_scene() if not _online else _leave())
 	o.add_child(again)
 	var menu := UI.button("Menu", Vector2(210, 1170), Vector2(300, 70), DARK, 26)
-	menu.pressed.connect(func(): get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))
+	menu.pressed.connect(func():
+		_online = false
+		get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))
 	o.add_child(menu)
 
 
@@ -830,11 +1050,18 @@ class _Chip extends Control:
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var small := size.x < 200
+		if role == "":       # an online player: their initial in a circle
+			_face = _Initial.new()
+			_face.size = Vector2(48, 48) if small else Vector2(70, 70)
+			_face.position = Vector2(8, 8) if small else Vector2(8, 15)
+			_face.set("who", title)
+			add_child(_face)
+			return
 		var rank := 2
 		for r in SSCards.CHARACTERS:
 			if SSCards.CHARACTERS[r]["role"] == role:
 				rank = r
-		var small := size.x < 200
 		_face = DSCardView.portrait(rank, Vector2(48, 48) if small else Vector2(70, 70))
 		_face.position = Vector2(8, 8) if small else Vector2(8, 15)
 		add_child(_face)
@@ -909,3 +1136,15 @@ class _Strip extends Control:
 		for k in n:
 			vals.append(DSState.rank_short(start + k))
 		return "-".join(vals)
+
+
+
+class _Initial extends Control:
+	var who := ""
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		draw_circle(size / 2, size.x / 2, Color("#4c8dff"))
+		draw_string(UI.font(900), Vector2(0, size.y * 0.68), who.left(1).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, size.x, int(size.x * 0.5), Color.WHITE)

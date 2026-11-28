@@ -5,7 +5,7 @@ const RULES := [
 	["play", "LURE THE RIGHT QUEEN", "The Queens wait face down in their own pile. Pick the queen you want to rule your land, and win over her supporters: the cards of her suit.", "#ffce3a"],
 	["reference", "POINTS", "In a suit, your cards count their value: [b]2-10[/b], [b]J = 11[/b], [b]K = 13[/b], [b]A = 14[/b].\nEvery card of the [b]other color[/b] costs 1 point. The other suit of the same color counts 0.\nThe meters above your cards do the math.", "#7cdbca"],
 	["play", "EVERY TURN: DRAW TWO, GIVE ONE, DISCARD", "Draw two cards. [b]Give any one card[/b] from your hand to an opponent: it goes into their hand. Then [b]discard down to 10[/b] cards.", "#ff7aa8"],
-	["check", "60 POINTS: CALL A QUEEN", "With [b]60+ points[/b] in a suit, use your turn to call a queen from the Queen pile. The right queen [b]wins the game[/b].\nEach suit gets [b]one draw[/b] each time it climbs past 60. To draw again, reach 60 in another suit (or drop below 60 and climb back).\nThe wrong one? [b]Keep her[/b] face up in front of you (and build for her suit) or [b]release her to the Court[/b], where anyone with 60+ in her suit can summon her.", "#ffb627"],
+	["check", "60 POINTS: CALL A QUEEN", "As soon as you have [b]60+ points[/b] in a suit during your turn (even right after drawing), call a queen from the Queen pile. It doesn't end your turn. The right queen [b]wins the game[/b].\nEach suit gets [b]one draw[/b] each time it climbs past 60. To draw again, reach 60 in another suit (or drop below 60 and climb back).\nThe wrong one? [b]Keep her[/b] face up in front of you (and build for her suit) or [b]release her to the Court[/b], where anyone with 60+ in her suit can summon her.", "#ffb627"],
 	["replay", "LURE HER AWAY", "A queen in someone's land isn't safe. Reach 60 in her suit with [b]more points than they have[/b], call, and she comes to you.\nEach suit has only [b]92 points[/b]. Hold enough of her suit and nobody can take her.", "#e5483d"],
 	["camera", "YOU ARE THE QUEEN OF HEARTS", "Every card from [b]2 to Ace[/b] has a character, and the [b]Queen of Hearts[/b] is you. Use these character cards, or personalize them with yourself, your friends and your pets in [b]My Cards[/b].", "#ffce3a"],
 ]
@@ -153,26 +153,9 @@ func show_settings() -> Control:
 	return o
 
 
-## Yass Queen online isn't built yet.
+## Play Online: invite a friend, join with a code, or find a player.
 func _online() -> void:
-	var o := Control.new()
-	o.name = "OnlineSoon"
-	o.set_anchors_preset(Control.PRESET_FULL_RECT)
-	o.mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.75)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	o.add_child(dim)
-	o.add_child(UI.panel(Vector2(60, 420), Vector2(600, 360), UI.PANEL, 24))
-	var h := UI.label("Online is coming soon", Vector2(80, 450), Vector2(560, 60), 34, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	h.add_theme_font_override("font", UI.font(900))
-	o.add_child(h)
-	o.add_child(UI.label("For now, play against the characters. Online Yass Queen with your friends is on its way!", Vector2(90, 520), Vector2(540, 120), 25, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
-	var ok := UI.button("OK", Vector2(210, 670), Vector2(300, 80), UI.ACCENT, 30)
-	ok.add_theme_color_override("font_color", Color("#1b2038"))
-	ok.pressed.connect(o.queue_free)
-	o.add_child(ok)
-	add_child(o)
+	get_tree().change_scene_to_file("res://games/yass_queen/scenes/online.tscn")
 
 
 ## A row of buttons to pick one value ("Opponents: 1 2 3").
