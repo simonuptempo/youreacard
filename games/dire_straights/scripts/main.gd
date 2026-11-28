@@ -4,8 +4,8 @@ extends Control
 const RULES := [
 	["play", "AVOID STRAIGHTS", "A straight is [b]3 or more values in a row[/b]: 2-3-4, 9-10-J, 10-J-Q-K-A.\nSuits don't matter. An Ace counts low (A-2-3) or high (Q-K-A), but never K-A-2.", "#e5483d"],
 	["reference", "EVERY TURN: TAKE · PASS · DISCARD", "1. [b]Take[/b] the top face-down card or the top face-up card.\n2. [b]Pass[/b] one card face down to the player on your left.\n3. [b]Discard[/b] one card face up.", "#ffce3a"],
-	["check", "8 ROUNDS, A FINAL PASS, THEN REVEAL", "Everyone starts with [b]20 cards[/b]. After 8 rounds comes the [b]final pass[/b]: everyone passes one card left at the same time. Then everyone shows their hand.\n[b]3 in a row[/b] = 3 points · [b]4[/b] = 6 · [b]5[/b] = 10 · [b]6[/b] = 15… Lowest score wins.", "#7cdbca"],
-	["check", "SETS TO THE RESCUE", "Your best [b]3-of-a-kind[/b] cancels one 3-card straight. A [b]4-of-a-kind[/b] cancels one 4-card straight.", "#ffb627"],
+	["check", "7 ROUNDS, A FINAL PASS, THEN REVEAL", "Everyone starts with [b]20 cards[/b]. After 7 rounds comes the [b]final pass[/b]: everyone passes one card left at the same time. Then everyone shows their hand.\n[b]3 in a row[/b] = 3 points · [b]4[/b] = 6 · [b]5[/b] = 10 · [b]6[/b] = 15… Lowest score wins.", "#7cdbca"],
+	["check", "One Set to the Rescue", "Your best [b]3-of-a-kind[/b] cancels one 3-card straight. A [b]4-of-a-kind[/b] cancels one 4-card straight.", "#ffb627"],
 	["replay", "SUDDEN DEATH", "Tied? Everyone plays [b]one more round[/b] and final pass, and only the tied players can win it. Repeat until someone's ahead.", "#e5483d"],
 	["camera", "MAKE THE CARDS YOURS", "Every card from [b]2 to Ace[/b] has a character. Use these character cards, or personalize them with yourself, your friends and your pets in [b]My Cards[/b].", "#ffce3a"],
 ]
@@ -46,7 +46,7 @@ func _ready() -> void:
 		var role: String = SSCards.CHARACTERS[ranks[i]]["role"]
 		v.tapped.connect(func(_card): _customize(role))
 		add_child(v)
-	var how := UI.label("Dodge straights. Give your troubles away.\nLowest score after 8 rounds wins.", Vector2(40, 700), Vector2(640, 100), 26, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var how := UI.label("Dodge straights. Give your troubles away.\nLowest score after 7 rounds wins.", Vector2(40, 700), Vector2(640, 100), 26, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	how.add_theme_font_override("font", UI.font(600))
 	add_child(how)
 	var y := 830.0

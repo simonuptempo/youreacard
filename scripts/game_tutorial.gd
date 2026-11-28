@@ -9,6 +9,7 @@ extends Control
 
 static var start_at := 0      # open on this step (e.g. back from My Cards)
 
+var accent := Color("#d9b77b")
 var game_name := ""           # "War and Piece"
 var steps: Array = []         # [[title, subtitle], ...]
 var bg_color := UI.BG
@@ -35,7 +36,13 @@ func _ready() -> void:
 	bg.color = bg_color
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	add_child(UI.label("HOW TO PLAY " + game_name.to_upper(), Vector2(30, 24), Vector2(460, 40), 24, UI.TEXT))
+	var felt := Art.table_bg()
+	felt.modulate = Color(0.3,0.35,0.38,0.25)
+	add_child(felt)
+	add_child(UI.panel(Vector2(0,0),Vector2(720,140),Color(0.04,0.07,0.1,0.6),0))
+	add_child(UI.panel(Vector2(0,1150),Vector2(720,130),Color("#111e28"),0))
+	add_child(UI.panel(Vector2(30,1150),Vector2(660,1),Color("#43505a"),0))
+	add_child(UI.label(game_name, Vector2(30, 24), Vector2(460, 40), 27, UI.TEXT))
 	var replay := Button.new()
 	replay.name = "Replay"
 	replay.position = Vector2(500, 20)
@@ -56,13 +63,14 @@ func _ready() -> void:
 	add_child(close)
 	_count = UI.label("", Vector2(30, 76), Vector2(400, 36), 20, UI.MUTED)
 	add_child(_count)
-	add_child(UI.panel(Vector2(30, 126), Vector2(660, 6), panel_color, 3))
-	_progress = UI.panel(Vector2(30, 126), Vector2(1, 6), UI.ACCENT, 3)
+	add_child(UI.panel(Vector2(30, 126), Vector2(660, 3), panel_color, 3))
+	_progress = UI.panel(Vector2(30, 126), Vector2(1, 3), accent, 3)
 	add_child(_progress)
-	_title = UI.label("", Vector2(30, 150), Vector2(660, 76), 38, UI.ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
-	_title.add_theme_font_override("font", UI.font(900))
+	_title = UI.label("", Vector2(30, 150), Vector2(660, 76), 38, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_title.add_theme_font_override("font", UI.font(700))
 	_sub = UI.label("", Vector2(40, 222), Vector2(640, 70), 24, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	add_child(_title)
+	_sub.add_theme_font_override("font",UI.font(500))
 	add_child(_sub)
 	stage = Control.new()
 	stage.name = "Stage"
@@ -86,6 +94,11 @@ func _ready() -> void:
 		_stop()
 		get_tree().change_scene_to_file(play_scene))
 	add_child(_play)
+	for button in [_back,_next,_play,close]:
+		var primary: bool=button in [_next,_play]
+		button.add_theme_stylebox_override("normal",UI.box(accent if primary else Color("#263742"),10))
+		button.add_theme_stylebox_override("hover",UI.box(accent.lightened(.08) if primary else Color("#354954"),10))
+		button.add_theme_stylebox_override("pressed",UI.box(accent.darkened(.1) if primary else Color("#1c2b35"),10))
 	show_step(start_at)
 	start_at = 0
 
@@ -100,10 +113,10 @@ func show_step(index: int) -> void:
 	for c in stage.get_children():
 		stage.remove_child(c)
 		c.queue_free()
-	_title.text = steps[_step][0]
+	_title.text = str(steps[_step][0]).capitalize()
 	_sub.text = steps[_step][1]
 	_title.add_theme_font_size_override("font_size", 32 if _title.text.length() > 24 else 38)
-	_count.text = "STEP %d OF %d" % [_step + 1, steps.size()]
+	_count.text = "HOW TO PLAY  /  %02d OF %02d" % [_step + 1, steps.size()]
 	_progress.size.x = 660.0 * float(_step + 1) / steps.size()
 	_back.disabled = _step == 0
 	var last := _step == steps.size() - 1
@@ -113,6 +126,10 @@ func show_step(index: int) -> void:
 	_next.text = "Done" if last else "Next"
 	pop(_title)
 	pop(_sub, 0.15)
+	var surface := UI.panel(Vector2(12,0),Vector2(696,846),Color(0.03,0.065,0.09,0.5),20)
+	surface.add_theme_stylebox_override("panel",UI.box(Color(0.03,0.065,0.09,0.5),20,Color(accent,0.22),1))
+	surface.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stage.add_child(surface)
 	_build_step(_step)
 
 
@@ -155,11 +172,11 @@ func tween() -> Tween:
 ## Fade and grow a node in after `delay`.
 func pop(node: Control, delay := 0.0) -> Control:
 	node.pivot_offset = node.size / 2.0
-	node.scale = Vector2(0.88, 0.88)
+	node.scale = Vector2(0.97, 0.97)
 	node.modulate.a = 0.0
 	var tw := tween()
 	tw.tween_interval(delay)
-	tw.tween_property(node, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(node, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(node, "modulate:a", 1.0, 0.25)
 	return node
 
@@ -191,18 +208,24 @@ func fade_in(node: CanvasItem, delay := 0.0, dur := 0.25) -> void:
 
 func label(text: String, pos: Vector2, sz: Vector2, fs := 24, color := UI.TEXT, align := HORIZONTAL_ALIGNMENT_CENTER, parent: Node = null) -> Label:
 	var l := UI.label(text, pos, sz, fs, color, align)
+	l.add_theme_font_override("font",UI.font(500))
 	(parent if parent else stage).add_child(l)
+	if parent==null and sz.x>=560 and sz.y>=70 and pos.y>=290:
+		var note:=UI.panel(Vector2(-8,-8),sz+Vector2(16,16),Color(0.12,0.18,0.22,0.82),10)
+		note.show_behind_parent=true
+		note.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		l.add_child(note)
 	return l
 
 
 func bold(text: String, pos: Vector2, sz: Vector2, fs := 26, color := UI.ACCENT, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var l := label(text, pos, sz, fs, color, align)
-	l.add_theme_font_override("font", UI.font(900))
+	l.add_theme_font_override("font", UI.font(700))
 	return l
 
 
 func box(pos: Vector2, sz: Vector2, color := Color(0, 0, 0, 0)) -> Panel:
-	var p := UI.panel(pos, sz, panel_color if color.a == 0 else color, 20)
+	var p := UI.panel(pos, sz, panel_color if color.a == 0 else color.darkened(0.3), 12)
 	stage.add_child(p)
 	return p
 
@@ -214,6 +237,10 @@ func card(view_class, c: Dictionary, pos: Vector2, sz: Vector2, down := false) -
 	v.size = sz
 	stage.add_child(v)
 	v.setup(c, down)
+	var shadow:=UI.panel(Vector2(3,7),sz,Color(0,0,0,0.3),8)
+	shadow.show_behind_parent=true
+	shadow.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	v.add_child(shadow)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return v
 
@@ -224,10 +251,11 @@ static func c(rank: int, suit: String) -> Dictionary:
 
 ## A colored bar with text (a straight's points, a meter, a tag).
 func bar(text: String, pos: Vector2, sz: Vector2, color: Color, text_color := Color.WHITE, fs := 20) -> Panel:
-	var p := UI.panel(pos, sz, color, 10)
+	var p := UI.panel(pos, sz, color.darkened(0.65), 8)
+	p.add_theme_stylebox_override("panel",UI.box(color.darkened(0.65),8,Color(color,0.7),1))
 	stage.add_child(p)
-	var l := UI.label(text, Vector2.ZERO, sz, fs, text_color, HORIZONTAL_ALIGNMENT_CENTER)
-	l.add_theme_font_override("font", UI.font(900))
+	var l := UI.label(text, Vector2.ZERO, sz, fs, Color("#f0e9dd") if text_color.get_luminance()<0.3 else text_color, HORIZONTAL_ALIGNMENT_CENTER)
+	l.add_theme_font_override("font", UI.font(700))
 	p.add_child(l)
 	return p
 
@@ -259,3 +287,22 @@ func _edit(slot: String, game_id: String, tutorial_scene: String) -> void:
 	Profile.voice_game = game_id
 	Profile.creator_return = tutorial_scene
 	Profile.go("my_cards")
+
+
+class Route extends Control:
+	var points := PackedVector2Array()
+	var ink := Color("#8aa7ac")
+	func _draw() -> void:
+		if points.size()<2: return
+		draw_polyline(points,ink,2.0,true)
+		var end:=points[-1]
+		var direction: Vector2=(end-points[-2]).normalized()
+		var normal:=Vector2(-direction.y,direction.x)
+		draw_colored_polygon(PackedVector2Array([end,end-direction*12+normal*6,end-direction*12-normal*6]),ink)
+
+func route(points: PackedVector2Array) -> void:
+	var line:=Route.new()
+	line.points=points
+	line.ink=Color(accent,0.6)
+	line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stage.add_child(line)

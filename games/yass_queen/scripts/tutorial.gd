@@ -9,17 +9,18 @@ const RED := Color("#e5483d")
 
 func _init() -> void:
 	game_name = "Yass Queen"
-	bg_color = Color("#221830")
-	panel_color = Color("#2b2546")
+	accent = Color("#e3bb87")
+	bg_color = Color("#291f2a")
+	panel_color = Color("#40303c")
 	menu_scene = "res://games/yass_queen/scenes/main.tscn"
 	play_scene = "res://games/yass_queen/scenes/game.tscn"
 	steps = [
-		["LURE THE RIGHT QUEEN", "Win over her supporters: the cards of her suit."],
+		["Bring a Queen to Power", "Win over her supporters: the cards of her suit."],
 		["COUNT YOUR POINTS", "Add up one suit. Each card of the other color costs 1."],
 		["EVERY TURN: DRAW · GIVE · DISCARD", "Draw two, give any card to an opponent, discard down to 10."],
-		["60 POINTS: CALL A QUEEN", "Draw from the Queen pile. The right queen wins!"],
+		["60+ points of a suit? Turn over a Queen", "If she matches your suit you win!"],
 		["THE WRONG QUEEN?", "Keep her and build her suit, or release her to the Court."],
-		["LURE HER AWAY", "60 in her suit, and more points than her holder: she's yours."],
+		["Royal Takeover", "Conquer your opponent's land by racing to 60+ points in their Queen's suit"],
 		["YOU ARE THE QUEEN OF HEARTS", "Put yourself, your friends and your pets on the cards."],
 	]
 
@@ -78,7 +79,11 @@ func _intro() -> void:
 		pop(v, k * 0.12)
 		flip(v, c(12, suits[k]), 0.9 + k * 0.2)
 	pop(label("The four Queens wait face down in their own pile. Pick the one you want to rule your land, and collect her suit.", Vector2(60, 290), Vector2(600, 110), 24), 1.8)
-	pop(label("Everyone starts with 10 cards.", Vector2(60, 420), Vector2(600, 40), 24, UI.MUTED), 2.2)
+	pop(label("Everyone starts with 10 cards.", Vector2(60, 740), Vector2(600, 40), 24, UI.MUTED), 2.2)
+
+	for k in 10:
+		var dealt := card(YQCardView,c(2,"S"),Vector2(200+k*24,510),Vector2(92,129),true)
+		pop(dealt,1.9+k*.05)
 
 
 func _points() -> void:
@@ -94,8 +99,8 @@ func _points() -> void:
 		pop(bold(notes[k], Vector2(20 + k * 138, 204), Vector2(126, 40), 28, colors[k]), 0.4 + k * 0.35)
 		_count_to(mt, total, total + vals[k], 0.45 + k * 0.35, 0.3)
 		total += vals[k]
-	pop(label("Hearts: 13 + 9 + 5 = 27. The 10 of Diamonds is the same color: 0. The 7 of Spades is the other color: −1. Total 26.", Vector2(50, 400), Vector2(620, 110), 22), 2.2)
-	pop(label("J = 11 · K = 13 · A = 14. A meter for each suit does the math for you.", Vector2(50, 530), Vector2(620, 70), 22, UI.MUTED), 2.6)
+	pop(label("In this example, Hearts have 27 points (13 + 9 + 5). But, the Spade is the opposite color, subtracting one point = 26.", Vector2(50, 400), Vector2(620, 110), 22), 2.2)
+	pop(label("J = 11, K = 13, A = 14. The app counts for you!", Vector2(50, 530), Vector2(620, 70), 22, UI.MUTED), 2.6)
 
 
 func _turn() -> void:
@@ -105,7 +110,8 @@ func _turn() -> void:
 	stage.add_child(slot)
 	label("Discards", Vector2(230, 158), Vector2(190, 28), 18, UI.MUTED)
 	label(_rival() + "'s hand", Vector2(460, 0), Vector2(220, 28), 18, UI.MUTED)
-	stage.add_child(UI.panel(Vector2(490, 34), Vector2(160, 110), panel_color, 14))
+	for i in 3:
+		card(YQCardView,c(2,"S"),Vector2(486+i*24,36),Vector2(72,101),true)
 	var hand_y := 470.0
 	var hand: Array = []
 	for k in 4:
@@ -141,12 +147,11 @@ func _call() -> void:
 	crown.texture = load("res://art/treasure-crown.png")
 	crown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	crown.size = Vector2(110, 110)
-	crown.position = Vector2(305, 110)
+	crown.position = Vector2(500, 200)
 	crown.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(crown)
 	pop(crown, 2.7)
 	pop(bold("Yass Queen! You win!", Vector2(40, 440), Vector2(640, 50), 34), 2.9)
-	pop(label("Calling uses your turn. Each climb past 60 in a suit earns one draw from the Queen pile.", Vector2(60, 510), Vector2(600, 80), 22, UI.MUTED), 3.3)
 
 
 func _wrong() -> void:
@@ -158,30 +163,30 @@ func _wrong() -> void:
 	pop(keep, 1.6)
 	var k1 := bold("KEEP HER", Vector2(50, 344), Vector2(270, 34), 24, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	fade_in(k1, 1.6)
-	var k2 := label("She sits face up in front of you. Reach 60 in Spades and she rules.", Vector2(50, 384), Vector2(270, 190), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	var k2 := label("Build up 60+ points in her suit and you win.", Vector2(50, 384), Vector2(270, 190), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 	fade_in(k2, 1.6)
 	var rel := box(Vector2(380, 330), Vector2(310, 250), Color("#3a3050"))
 	pop(rel, 1.9)
 	var r1 := bold("RELEASE HER", Vector2(400, 344), Vector2(270, 34), 24, PINK, HORIZONTAL_ALIGNMENT_LEFT)
 	fade_in(r1, 1.9)
-	var r2 := label("She goes to the Court. Anyone with 60 in Spades can summon her.", Vector2(400, 384), Vector2(270, 190), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+	var r2 := label("She goes to the Court and anyone with 60+ points in her suit wins.", Vector2(400, 384), Vector2(270, 190), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
 	fade_in(r2, 1.9)
-	pop(label("To draw again: reach 60 in another suit, or drop below 60 and climb back.", Vector2(50, 610), Vector2(620, 70), 22, UI.MUTED), 2.4)
+	pop(label("Reach 60+ points in another suit, and turn over another Queen, hoping she's a match.", Vector2(50, 610), Vector2(620, 70), 22, UI.MUTED), 2.4)
 
 
 func _lure() -> void:
-	label(_rival() + "'s land", Vector2(60, 0), Vector2(260, 28), 20, UI.MUTED, HORIZONTAL_ALIGNMENT_LEFT)
-	var q := card(YQCardView, c(12, "D"), Vector2(60, 36), Vector2(140, 196))
-	pop(q)
-	var theirs := bar(_rival() + ": 41 in Diamonds", Vector2(240, 80), Vector2(420, 50), Color("#3a3050"))
-	pop(theirs, 0.3)
-	var mine := _meter("D", Vector2(240, 300), 420, 48)
-	pop(mine[0], 0.6)
-	label("You", Vector2(60, 316), Vector2(160, 34), 24, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
-	_count_to(mine, 48, 63, 1.2, 0.7)
-	pop(bold("60+ and more than " + _rival() + ": she's yours!", Vector2(40, 390), Vector2(640, 40), 26, GOLD), 2.0)
-	move(q, Vector2(60, 450), 2.4, 0.8)
-	pop(label("Each suit has only 92 points. Hold enough of her suit and nobody can take her.", Vector2(60, 680), Vector2(600, 80), 22, UI.MUTED), 3.2)
+	label(_rival()+"'s land · 31 diamond points",Vector2(40,10),Vector2(640,38),24,UI.TEXT)
+	var q:=card(YQCardView,c(12,"D"),Vector2(40,72),Vector2(110,154))
+	for i in 4:
+		pop(card(YQCardView,c([11,9,7,4][i],"D"),Vector2(210+i*112,72),Vector2(100,140)),i*.12)
+	label("J + 9 + 7 + 4 = 31",Vector2(180,232),Vector2(480,34),21,UI.MUTED)
+	label("Your hand · 61 diamond points",Vector2(40,310),Vector2(640,38),24,accent)
+	for i in 8:
+		pop(card(YQCardView,c([14,13,10,8,6,5,3,2][i],"D"),Vector2(40+i*80,368),Vector2(74,104)),.6+i*.08)
+	label("A + K + 10 + 8 + 6 + 5 + 3 + 2 = 61",Vector2(40,490),Vector2(640,36),22,UI.MUTED)
+	move(q,Vector2(40,550),2.0,.8)
+	pop(bold("61 points. Her Queen is yours!",Vector2(170,595),Vector2(500,80),28,accent),2.8)
+	pop(label("Each suit has 92 possible points, so reaching 60 means holding your opponent to at most 32.",Vector2(60,730),Vector2(600,95),23),3.0)
 
 
 class _Suit extends Control:

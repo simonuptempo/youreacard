@@ -1,7 +1,7 @@
 extends Control
 ## The Dire Straights table: you (seat 0) against 1-3 computer characters.
 ## Each turn: TAKE a card (face-down pile or the discard pile), PASS one to the player on
-## your left, DISCARD one. After 8 rounds: the final pass (everyone at once), then the
+## your left, DISCARD one. After 7 rounds: the final pass (everyone at once), then the
 ## lowest score wins; ties go to sudden death.
 ## Every step is guided: a blinking frame around what to tap, a prompt saying what to do,
 ## and cards that fly where they go (into your row, off to an opponent, onto the discard pile).

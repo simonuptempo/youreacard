@@ -8,16 +8,17 @@ const GOLD := Color("#ffb627")
 
 func _init() -> void:
 	game_name = "Dire Straights"
-	bg_color = Color("#1d1830")
-	panel_color = Color("#2b2546")
+	accent = Color("#d9b47c")
+	bg_color = Color("#211e2d")
+	panel_color = Color("#383347")
 	menu_scene = "res://games/dire_straights/scenes/main.tscn"
 	play_scene = "res://games/dire_straights/scenes/game.tscn"
 	steps = [
 		["DODGE STRAIGHTS", "3 or more values in a row cost you points. Lowest score wins."],
 		["EVERY TURN: TAKE · PASS · DISCARD", "Three quick steps, then it's the next player's turn."],
 		["LONGER STRAIGHTS HURT MORE", "Suits don't matter. Ace counts low or high."],
-		["SETS TO THE RESCUE", "Your best 3- or 4-of-a-kind cancels a straight of the same length."],
-		["THE FINAL PASS", "After 8 rounds, everyone passes one card left at the same time."],
+		["One Set to the Rescue", "Your best 3- or 4-of-a-kind cancels a straight of the same length."],
+		["THE FINAL PASS", "After 7 rounds, everyone passes one card left at the same time."],
 		["MAKE THE CARDS YOURS", "Every card has a character. Put yourself on them!"],
 	]
 
@@ -36,11 +37,11 @@ func _build_step(i: int) -> void:
 func _intro() -> void:
 	var hand := [c(2, "C"), c(7, "H"), c(8, "S"), c(9, "D"), c(12, "C")]
 	for k in hand.size():
-		pop(card(DSCardView, hand[k], Vector2(20 + k * 138, 20), Vector2(126, 176)), k * 0.12)
-	var band := bar("7-8-9: +3 points", Vector2(158, 210), Vector2(402, 44), RED)
+		pop(card(DSCardView, hand[k], Vector2(20 + k * 138, 80), Vector2(126, 176)), k * 0.12)
+	var band := bar("7-8-9: +3 points", Vector2(158, 280), Vector2(402, 44), RED)
 	pop(band, 0.9)
-	pop(label("Everyone starts with 20 cards and tries to break up their straights. When the game ends, every straight in your hand scores points against you.", Vector2(60, 300), Vector2(600, 130), 24), 1.3)
-	pop(bold("Lowest score wins!", Vector2(40, 460), Vector2(640, 44), 32), 1.8)
+	pop(label("Everyone starts with 20 cards and tries to break up their straights. When the game ends, every straight in your hand scores points against you.", Vector2(60, 400), Vector2(600, 130), 24), 1.3)
+	pop(bold("Lowest score wins!", Vector2(40, 650), Vector2(640, 44), 32), 1.8)
 
 
 ## Take a card, pass one left, discard one.
@@ -62,7 +63,8 @@ func _turn() -> void:
 	flip(taken, c(11, "H"), 0.9)
 	# 2. Pass: one card goes up and away to the player on your left.
 	pop(bar("2. Pass one to the player on your left", Vector2(80, y + 60), Vector2(560, 50), Color("#2f3866")), 1.8)
-	move(hand[1], Vector2(160, -220), 2.1, 0.7)
+	move(hand[1], Vector2(26, 0), 2.1, 0.7)
+	label("Player on left",Vector2(6,158),Vector2(140,28),16,UI.MUTED)
 	# 3. Discard: one card lands face up on the discard pile.
 	pop(bar("3. Discard one, face up", Vector2(80, y + 120), Vector2(560, 50), Color("#2f3866")), 3.0)
 	move(hand[2], Vector2(460, 0), 3.3, 0.7)
@@ -99,6 +101,10 @@ func _sets() -> void:
 
 
 func _final() -> void:
+	route(PackedVector2Array([Vector2(420,85),Vector2(540,85),Vector2(600,180)]))
+	route(PackedVector2Array([Vector2(610,355),Vector2(610,465),Vector2(430,465)]))
+	route(PackedVector2Array([Vector2(295,465),Vector2(100,465),Vector2(100,355)]))
+	route(PackedVector2Array([Vector2(100,185),Vector2(100,85),Vector2(295,85)]))
 	var seats := [Vector2(310, 0), Vector2(560, 200), Vector2(310, 400), Vector2(50, 200)]
 	var names := [Profile.face_name("illusionist"), Profile.face_name("locksmith"), "You", Profile.face_name("pickpocket")]
 	var views: Array = []

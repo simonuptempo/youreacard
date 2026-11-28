@@ -834,8 +834,8 @@ class BalanceMeter extends Control:
 		for i in lives:
 			# Rows of four; earned counterweights (past the first three) are counterweight gold.
 			var x := 151 + (i % 4) * 15
-			var y := 61 + tilt * (float(x - 107) / 83.0) - 13 - int(i / 4) * 13
-			draw_style_box(UI.box(UI.ACCENT if i < 3 else Color("#ff9f43"), 3), Rect2(x, y, 12, 12))
+			var y := 61 + tilt * (float(x - 107) / 83.0) - 18 - int(i / 4) * 23
+			preload("res://scripts/tutorial_balance.gd").draw_weight(self,Vector2(x,y),true,i>=3)
 
 
 ## A big suit shape (or a red/black pair) for option buttons.

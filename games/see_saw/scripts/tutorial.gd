@@ -1,12 +1,15 @@
 extends GameTutorial
 ## How to Play See Saw, step by step with animations.
 
-const SSGame := preload("res://games/see_saw/scripts/game.gd")
+const BalanceArt := preload("res://scripts/tutorial_balance.gd")
 const CARD := Vector2(150, 210)
 
 
 func _init() -> void:
 	game_name = "See Saw"
+	accent = Color("#94c9bd")
+	bg_color = Color("#152b30")
+	panel_color = Color("#2a4148")
 	menu_scene = "res://games/see_saw/scenes/main.tscn"
 	play_scene = "res://games/see_saw/scenes/game.tscn"
 	steps = [
@@ -38,7 +41,7 @@ func _seesaw(pos: Vector2, s: float, lives := 3) -> Control:
 	holder.size = Vector2(214, 104) * s
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(holder)
-	var m = SSGame.BalanceMeter.new()
+	var m = BalanceArt.new()
 	m.name = "Seesaw"
 	m.size = Vector2(214, 104)
 	m.scale = Vector2(s, s)
@@ -69,7 +72,7 @@ func _look() -> void:
 	var tw := tween()
 	tw.tween_interval(0.5)
 	tw.tween_property(timer, "size:x", 0.0, 2.5)
-	label("10 seconds to look", Vector2(70, 316), Vector2(580, 30), 20, UI.MUTED)
+	label("Watch the order · example shown faster", Vector2(70, 316), Vector2(580, 30), 20, UI.MUTED)
 	for k in 3:
 		flip(views[k], cards[k], 3.1 + k * 0.1, true)
 	pop(label("Then the cards turn face down. How much do you remember?", Vector2(60, 400), Vector2(600, 80), 24), 3.5)
@@ -122,13 +125,16 @@ func _harder() -> void:
 
 
 func _friends() -> void:
-	var a := box(Vector2(40, 10), Vector2(640, 260), Color("#2d5a43"))
-	pop(a)
-	bold("PASS & PLAY", Vector2(60, 26), Vector2(600, 36), 26, Color("#8fe3a0"), HORIZONTAL_ALIGNMENT_LEFT)
-	label("Two players on one phone get the same cards and questions. Take turns, one level each, and no peeking! Whoever stays in the air wins; if you both land, points decide.", Vector2(60, 70), Vector2(600, 190), 22, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
-	var b := box(Vector2(40, 300), Vector2(640, 230), Color("#2b3f6e"))
-	pop(b, 0.4)
-	var t := bold("CHALLENGE A FRIEND", Vector2(60, 316), Vector2(600, 36), 26, Color("#8fb6ff"), HORIZONTAL_ALIGNMENT_LEFT)
-	fade_in(t, 0.4)
-	var l := label("Make a code and send it. You each play one run with the same cards and questions, whenever you like, then see who scored more.", Vector2(60, 360), Vector2(600, 160), 22, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT)
-	fade_in(l, 0.5)
+	for k in 2:
+		var portrait:=AvatarView.new()
+		portrait.data={"portrait_path":"res://art/role-you.png" if k==0 else "res://art/role-trickster.png"}
+		portrait.position=Vector2(180+k*210,20)
+		portrait.size=Vector2(150,150)
+		stage.add_child(portrait)
+		pop(portrait,k*.2)
+	label("YOU",Vector2(180,178),Vector2(150,30),18,UI.MUTED)
+	label("YOUR FRIEND",Vector2(390,178),Vector2(150,30),18,UI.MUTED)
+	pop(bar("ONE PHONE  ·  PASS & PLAY",Vector2(60,260),Vector2(600,56),Color("#4d887e")),.4)
+	pop(label("Take turns, one level each, with the same cards and questions. No peeking! Whoever stays in the air wins; if you both land, points decide.",Vector2(60,345),Vector2(600,145),24),.6)
+	pop(bar("PLAY ANYTIME  ·  CHALLENGE CODE",Vector2(60,550),Vector2(600,56),Color("#526b92")),.8)
+	pop(label("Send a code to a friend. Play the same cards and questions whenever you like, then compare your scores.",Vector2(60,640),Vector2(600,120),24),1.0)
