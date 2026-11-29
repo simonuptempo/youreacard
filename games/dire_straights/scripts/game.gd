@@ -270,7 +270,7 @@ func _build() -> void:
 	_take_prompt.name = "TakePrompt"
 	_take_prompt.add_theme_font_override("font", UI.font(900))
 	_layer.add_child(_take_prompt)
-	_take_sub = UI.label("from the face-down pile or the discard pile", Vector2(88, 272), Vector2(544, 28), 20, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	_take_sub = UI.label("from either pile", Vector2(88, 272), Vector2(544, 28), 20, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	_layer.add_child(_take_sub)
 	var pile := DSCardView.new()
 	pile.name = "Pile"
@@ -291,6 +291,18 @@ func _build() -> void:
 	up.size = DISCARD_RECT.size
 	_layer.add_child(up)
 	up.tapped.connect(func(_v): _take("up"))
+	# A round "or" between the piles: take one or the other.
+	var orb := Panel.new()
+	orb.name = "OrBadge"
+	orb.position = Vector2(332, 370)
+	orb.size = Vector2(56, 56)
+	orb.add_theme_stylebox_override("panel", UI.box(Color("#2b2546"), 28, Color(1, 1, 1, 0.25), 2))
+	orb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ol := UI.label("or", Vector2(0, 0), Vector2(56, 52), 24, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	ol.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ol.add_theme_font_override("font", UI.font(800))
+	orb.add_child(ol)
+	_layer.add_child(orb)
 	for k in 2:
 		var l := UI.label(["Face-down pile", "Discard pile"][k], Vector2(136 + k * 236, 494), Vector2(212, 28), 19, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
 		l.name = ["PileLabel", "UpLabel"][k]
@@ -360,6 +372,7 @@ func _sync_piles(top = null) -> void:
 	(_layer.get_node("PileFrame") as Control).visible = my_take
 	_take_prompt.visible = my_take
 	_take_sub.visible = my_take
+	(_layer.get_node("OrBadge") as Control).visible = my_take
 	(_layer.get_node("HandFrame") as Control).visible = _my_turn() and g.step in ["pass", "discard", "final"]
 
 

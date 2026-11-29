@@ -38,6 +38,8 @@ func my_turn(sc) -> void:
 	var from := "up" if not up.is_empty() and DSState.best_removal(with_up)["score"] < DSState.score(g.hands[0])["score"] else "down"
 	check(sc._layer.get_node("PileFrame").visible and not sc._layer.get_node("HandFrame").visible, "step 1: the frame is around the piles")
 	check(sc._take_prompt.visible and sc._take_prompt.text == "Step 1: Take a card", "step 1 prompt")
+	check(sc._layer.get_node("OrBadge").visible, "an \"or\" between the two piles")
+	await shot("ds-take")
 	(sc._layer.get_node("FaceUp" if from == "up" else "Pile") as Control).tapped.emit(null)
 	check(g.step == "pass", "took a card")
 	check(sc._layer.get_node("HandFrame").visible and not sc._layer.get_node("PileFrame").visible, "step 2: the frame is around your row")
