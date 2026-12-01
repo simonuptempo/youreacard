@@ -138,10 +138,9 @@ func _show_signin() -> void:
 	_reset()
 	_text("Play friends and family, or find a new rival.", 130, 26)
 	_text("Opponents see your card art and first name. Your photos and voice recordings stay on this phone.", 176, 20, UI.MUTED, 60)
-	_button("Continue with Apple", 270, Color("#000000"), _oauth.bind("apple"))
-	_button("Continue with Google", 366, Color("#ffffff"), _oauth.bind("google"), 80, 28, Color("#1f1f1f"))
-	_button("Continue with Facebook", 462, Color("#1877f2"), _oauth.bind("facebook"))
-	_button("Use email", 558, Color("#3a4166"), _show_email.bind(false))
+	# Sign-in stays inside the app (App Store guideline 4): no web sign-in buttons.
+	_button("Create an account", 330, UI.ACCENT, _show_email.bind(true), 80, 28, Color("#1b2038"))
+	_button("Sign in with email", 446, Color("#3a4166"), _show_email.bind(false))
 	_add(UI.panel(Vector2(110, 676), Vector2(500, 2), Color("#3a4166"), 1))
 	_text("Got an invite code from a friend?", 700, 24)
 	_button("Join a friend's game", 750, UI.ACCENT, _show_join, 80, 28, Color("#1b2038"))
