@@ -599,6 +599,9 @@ func _take_selfie() -> void:
 	if n != null:
 		n.call("take_photo", _kind == "me")
 		return
+	if OS.has_feature("web"):
+		_web_photo_picker("user" if _kind == "me" else "environment")
+		return
 	var camera := preload("res://scripts/selfie_capture.gd").new()
 	camera.size = Vector2(720,1280)
 	add_child(camera)
@@ -610,6 +613,9 @@ func _open_photo_picker() -> void:
 	var n := _native()
 	if n != null:
 		n.call("pick_photo")
+		return
+	if OS.has_feature("web"):
+		_web_photo_picker("")
 		return
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE):
 		_photo_picker_unavailable()
@@ -623,6 +629,51 @@ func _open_photo_picker() -> void:
 	if error != OK:
 		_picker_pending = false
 		_photo_picker_unavailable()
+
+## In a browser (play.youreacard.app): the page's own photo picker. capture "user" opens the
+## selfie camera on a phone, "environment" the back camera; "" lets you choose a photo.
+var _web_callback = null
+
+func _web_photo_picker(capture: String) -> void:
+	if _web_callback == null:
+		_web_callback = JavaScriptBridge.create_callback(_web_photo_ready)
+		JavaScriptBridge.get_interface("window").yacAvatarPhoto = _web_callback
+	JavaScriptBridge.eval("""
+		(function (capture) {
+			var input = document.createElement('input');
+			input.type = 'file';
+			input.accept = 'image/*';
+			if (capture) input.setAttribute('capture', capture);
+			input.onchange = function () {
+				var file = input.files && input.files[0];
+				if (!file) return;
+				var reader = new FileReader();
+				reader.onload = function () {
+					var data = String(reader.result);
+					window.yacAvatarPhoto(data.substring(data.indexOf(',') + 1), file.type || '');
+				};
+				reader.readAsDataURL(file);
+			};
+			input.click();
+		})(%s);
+	""" % JSON.stringify(capture))
+
+
+func _web_photo_ready(args: Array) -> void:
+	if args.size() < 1:
+		return
+	var bytes := Marshalls.base64_to_raw(str(args[0]))
+	var img := Image.new()
+	var ok := false
+	for loader in [img.load_jpg_from_buffer, img.load_png_from_buffer, img.load_webp_from_buffer]:
+		if loader.call(bytes) == OK and not img.is_empty():
+			ok = true
+			break
+	if not ok:
+		_status.text = "Couldn't open that photo. Try a JPG or PNG."
+		return
+	_accept_image(img)
+
 
 func _photo_picker_finished(selected: bool, paths: PackedStringArray, _filter: int) -> void:
 	_picker_pending = false
