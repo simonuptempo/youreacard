@@ -24,6 +24,7 @@ driver/enable_input=true
 Profile="*res://scripts/profile.gd"
 Online="*res://scripts/online.gd"
 Sfx="*res://scripts/sfx.gd"
+Push="*res://scripts/push.gd"
 
 [display]
 

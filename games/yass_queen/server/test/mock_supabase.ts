@@ -4,7 +4,8 @@
 import http from "node:http";
 
 type Row = Record<string, any>;
-export const tables: Record<string, Row[]> = { profiles: [], yq_games: [], yq_moves: [], yq_invites: [], yq_match_queue: [], users: [] };
+export const tables: Record<string, Row[]> = { profiles: [], yq_games: [], yq_moves: [], yq_invites: [], yq_match_queue: [], users: [],
+  games: [], wp_games: [], ds_games: [], push_tokens: [], push_sent: [] };   // the shared push/invites functions read these too
 
 function getPath(row: Row, col: string) {
   const m = col.match(/^(\w+)->>(\w+)$/);
@@ -21,6 +22,8 @@ class Query {
   constructor(table: string) { this.table = table; }
   select(_cols?: string) { if (this.op !== "select") this.returning = true; return this; }
   insert(p: any) { this.op = "insert"; this.payload = p; return this; }
+  upsert(p: any) { this.op = "insert"; this.payload = p; this.upserting = true; return this; }
+  upserting = false;
   update(p: any) { this.op = "update"; this.payload = p; return this; }
   delete() { this.op = "delete"; return this; }
   eq(c: string, v: any) { this.filters.push((r) => getPath(r, c) == v); return this; }
@@ -44,8 +47,10 @@ class Query {
     if (this.op === "insert") {
       const rows = (Array.isArray(this.payload) ? this.payload : [this.payload]).map((p: Row) => ({ ...defaults(this.table), ...clone(p) }));
       for (const r of rows) {
-        const pk = this.table === "yq_invites" ? "code" : this.table === "yq_match_queue" ? "user_id" : "id";
-        if (this.table !== "yq_moves" && t.some((x) => x[pk] === r[pk])) return { data: null, error: { message: "duplicate key" } };
+        const pk = ({ yq_invites: "code", yq_match_queue: "user_id", push_tokens: "token", push_sent: "move_key" } as Record<string, string>)[this.table] ?? "id";
+        const same = t.find((x) => x[pk] === r[pk]);
+        if (same && this.upserting) { Object.assign(same, r); continue; }
+        if (this.table !== "yq_moves" && same) return { data: null, error: { message: "duplicate key" } };
         t.push(r);
       }
       const data = this.returning ? clone(rows) : null;

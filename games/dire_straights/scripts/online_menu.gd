@@ -310,6 +310,11 @@ func _show_home() -> void:
 		b.custom_minimum_size = Vector2(600, 72)
 		b.pressed.connect(_open_game.bind(str(gm["game_id"])))
 		list.add_child(b)
+	# Turn notifications: the icon number, and (once) the question, when you have something going.
+	Push.refresh_badge()
+	var going: bool = (r["ok"] and not r["data"].get("games", []).is_empty()) or (inv["ok"] and not (inv["data"].get("sent", []).is_empty() and inv["data"].get("asked", []).is_empty()))
+	if going:
+		Push.ask(self)
 	_watch_invites(flow, inv)
 
 
@@ -446,6 +451,7 @@ func _show_invite() -> void:
 	_text("Tell them: open Dire Straights, tap Play Online, then Join a friend's game, and enter this code.", 440, 22, UI.TEXT, 70)
 	var waiting := _text("Waiting for your friend to enter it…", 540, 22, UI.MUTED)
 	_text("You can leave this screen. If they enter it later, you'll see them under Your games and can let them in there.", 600, 20, UI.MUTED, 80)
+	Push.ask(self)
 	_button("Cancel invite", 1060, Color("#3a4166"), _cancel_invite, 70, 22)
 	while flow == _flow:
 		await _wait(POLL)
@@ -578,6 +584,7 @@ func _join(code: String, first_name: String) -> void:
 	_text("You can close this screen, or the app. When %s lets you in, the game shows up under Your games." % host, 460, 22, UI.MUTED, 90)
 	_button("Back to Your games", 600, Color("#4c8dff"), _show_home, 70, 24)
 	_button("Cancel my request", 690, Color("#3a4166"), _withdraw_then_join.bind(code), 70, 22)
+	Push.ask(self)
 	while flow == _flow:
 		await _wait(POLL)
 		if flow != _flow:

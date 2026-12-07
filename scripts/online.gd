@@ -287,6 +287,9 @@ func set_display_name(n: String) -> String:
 
 
 func sign_out() -> void:
+	# Turn notifications: this phone stops getting this account's notifications.
+	if signed_in() and has_node("/root/Push"):
+		await get_node("/root/Push").forget()
 	if signed_in():
 		await _http(HTTPClient.METHOD_POST, "/auth/v1/logout", {})
 	_clear()
