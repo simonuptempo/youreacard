@@ -5,10 +5,12 @@
 #include <godot_cpp/godot.hpp>
 
 #include "native_photos.h"
+#include "native_push.h"   // turn notifications live in this add-on too (one copy of godot-cpp in the app)
 
 using namespace godot;
 
 static NativePhotosIOS *photos = nullptr;
+static NativePushIOS *push = nullptr;
 
 static void initialize_native_photos(ModuleInitializationLevel p_level) {
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
@@ -17,12 +19,18 @@ static void initialize_native_photos(ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(NativePhotosIOS);
 	photos = memnew(NativePhotosIOS);
 	Engine::get_singleton()->register_singleton("NativePhotos", photos);
+	GDREGISTER_CLASS(NativePushIOS);
+	push = memnew(NativePushIOS);
+	Engine::get_singleton()->register_singleton("NativePush", push);
 }
 
 static void uninitialize_native_photos(ModuleInitializationLevel p_level) {
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}
+	Engine::get_singleton()->unregister_singleton("NativePush");
+	memdelete(push);
+	push = nullptr;
 	Engine::get_singleton()->unregister_singleton("NativePhotos");
 	memdelete(photos);
 	photos = nullptr;
