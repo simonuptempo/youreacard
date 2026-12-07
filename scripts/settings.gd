@@ -164,6 +164,49 @@ func _build_account() -> void:
 	var del := UI.button("Delete my account", Vector2(370, 1052), Vector2(330, 76), Color("#9b3a32"), 24)
 	del.pressed.connect(_ask_delete)
 	_account.add_child(del)
+	if Push.available():
+		_push_btn = UI.button("Turn notifications: …", Vector2(20, 1144), Vector2(680, 76), Color("#3a4166"), 24)
+		_push_btn.name = "PushSwitch"
+		_push_btn.pressed.connect(_toggle_push)
+		_account.add_child(_push_btn)
+		_update_push()
+
+
+var _push_btn: Button
+var _push_on := false
+
+
+## On = this phone is allowed to show them and you haven't turned them off here.
+func _update_push() -> void:
+	var s: String = await Push.status()
+	if not is_instance_valid(_push_btn):
+		return
+	_push_on = s in ["authorized", "provisional", "ephemeral"] and not Push.muted
+	_push_btn.text = "Turn notifications: On" if _push_on else "Turn notifications: Off"
+	_push_btn.add_theme_color_override("font_color", UI.ACCENT if _push_on else UI.TEXT)
+	if s == "denied" and not Push.muted:
+		_status.text = "Notifications are off in iPhone Settings. Tap to open them."
+
+
+func _toggle_push() -> void:
+	if _push_on:
+		await Push.turn_off()
+		_status.text = "You won't get turn notifications on this phone."
+	else:
+		var s: String = await Push.turn_on()
+		if s == "not_determined":
+			await Push.native.permission_result
+		if s == "denied":
+			_status.text = "Turn on Allow Notifications, then come back."
+		else:
+			_status.text = "We'll let you know when it's your turn."
+	await get_tree().create_timer(0.6).timeout
+	_update_push()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED and is_instance_valid(_push_btn):
+		_update_push()
 
 
 func _sign_out() -> void:

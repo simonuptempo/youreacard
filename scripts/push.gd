@@ -12,6 +12,7 @@ const SAVE := "user://push.cfg"
 var native: Object = null
 var token := ""
 var asked := false
+var muted := false   # turned off in Settings: this phone stays quiet until turned back on
 var _badge_busy := false
 
 ## Where a tapped notification sends you: the game's table scene (its online id is set below).
@@ -28,6 +29,7 @@ func _ready() -> void:
 	if cfg.load(SAVE) == OK:
 		asked = bool(cfg.get_value("push", "asked", false))
 		token = str(cfg.get_value("push", "token", ""))
+		muted = bool(cfg.get_value("push", "muted", false))
 	if not Engine.has_singleton("NativePush"):
 		return
 	native = Engine.get_singleton("NativePush")
@@ -49,7 +51,7 @@ func _notification(what: int) -> void:
 ## On launch and whenever the app comes back: refresh the token (no prompt), the icon number,
 ## and follow a notification that was tapped.
 func _wake() -> void:
-	if not available() or not Online.signed_in():
+	if not available() or not Online.signed_in() or muted:
 		return
 	native.register_if_allowed()
 	refresh_badge()
@@ -92,8 +94,43 @@ func ask(parent: Node) -> void:
 	box.add_child(no)
 
 
+## What the phone says about notifications for this app:
+## "not_determined" (never asked), "denied", "authorized" (or "provisional"/"ephemeral"), "unavailable".
+func status() -> String:
+	if not available():
+		return "unavailable"
+	native.check_status()
+	return str(await native.status)
+
+
+## The Settings switch. Never asked → the iPhone's prompt; turned off in iPhone Settings → open
+## this app's page there; already allowed → just start getting them again.
+func turn_on() -> String:
+	muted = false
+	asked = true
+	_save()
+	var s := await status()
+	match s:
+		"not_determined":
+			native.request_permission()
+		"denied":
+			OS.shell_open("app-settings:")
+		"unavailable":
+			pass
+		_:
+			native.register_if_allowed()
+			refresh_badge()
+	return s
+
+
+func turn_off() -> void:
+	muted = true
+	_save()
+	await forget()
+
+
 func _on_token(hex: String) -> void:
-	if hex == "" or not Online.signed_in():
+	if hex == "" or not Online.signed_in() or muted:
 		return
 	var r := await _call("register", {"token": hex})
 	if r["ok"]:
@@ -158,4 +195,5 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("push", "asked", asked)
 	cfg.set_value("push", "token", token)
+	cfg.set_value("push", "muted", muted)
 	cfg.save(SAVE)

@@ -15,12 +15,15 @@ class FakePush extends Object:
 	var asked_os := 0
 	var pending := {}
 	func is_available() -> bool: return true
-	func check_status() -> void: pass
-	func register_if_allowed() -> void: pass
+	var os_status := "authorized"
+	func check_status() -> void: status.emit.call_deferred(os_status)
+	func register_if_allowed() -> void:
+		if os_status == "authorized": token_ready.emit("ab".repeat(32))
 	func request_permission() -> void:
 		asked_os += 1
-		permission_result.emit(true)
-		token_ready.emit("ab".repeat(32))
+		os_status = "authorized"
+		permission_result.emit.call_deferred(true)
+		token_ready.emit.call_deferred("ab".repeat(32))
 	func set_badge(n: int) -> void: badge = n
 	func take_opened() -> Dictionary:
 		var d := pending
@@ -105,6 +108,25 @@ func run():
 	fake.opened.emit(fake.pending)
 	check(await until(func(): return table() != null and table().g != null, 15), "tapping it opens the game")
 	check(table()._game_id == gid, "the right game")
+	# The Settings switch: off stops this phone; on brings it back, asking the iPhone if it never has.
+	change_scene_to_file("res://scenes/settings.tscn")
+	await until(func(): return current_scene != null and current_scene.find_child("PushSwitch", true, false) != null, 10)
+	var sw: Button = current_scene.find_child("PushSwitch", true, false)
+	check(await until(func(): return sw.text == "Turn notifications: On", 5), "Settings: notifications On")
+	await shot("push-settings-on")
+	sw.pressed.emit()
+	check(await until(func(): return sw.text == "Turn notifications: Off", 5), "switched Off")
+	check(push.token == "" and push.muted, "this phone forgotten on the server")
+	push._wake()
+	await create_timer(1.0).timeout
+	check(push.token == "", "stays off when the app comes back")
+	await shot("push-settings-off")
+	fake.os_status = "not_determined"
+	var before := fake.asked_os
+	sw.pressed.emit()
+	check(await until(func(): return sw.text == "Turn notifications: On", 5), "switched On again")
+	check(fake.asked_os == before + 1, "never asked before: the iPhone's prompt")
+	check(await until(func(): return push.token == "ab".repeat(32), 10), "registered again")
 	# Under 13: never asked.
 	push.asked = false
 	profile.birth_year = Time.get_date_dict_from_system()["year"] - 9
