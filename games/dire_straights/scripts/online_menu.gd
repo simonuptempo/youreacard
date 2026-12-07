@@ -278,9 +278,12 @@ func _show_home() -> void:
 	if Online.is_guest() and not AgeGate.kid():
 		_text("Playing as a guest. Sign in on the website later to keep your games.", 1100, 18, UI.MUTED, 60)
 	var r := await DSOnline.call_fn(Online, "my_games")
+	var inv := await InvitesOnline.call_fn(Online, "list", {"game": INVITE_GAME})
 	if flow != _flow:
 		return
 	loading.queue_free()
+	if inv["ok"]:
+		_invite_rows(list, inv["data"])
 	if not r["ok"]:
 		_error(r["error"])
 		return
@@ -307,6 +310,116 @@ func _show_home() -> void:
 		b.custom_minimum_size = Vector2(600, 72)
 		b.pressed.connect(_open_game.bind(str(gm["game_id"])))
 		list.add_child(b)
+	_watch_invites(flow, inv)
+
+
+# ------------------------------------------------------------------ invites in the list
+# Codes you sent and codes you entered, so nobody has to keep a waiting screen open:
+# "Charlotte wants to join · Let in", "Waiting for Simon to let you in", "Charlotte joined".
+
+const INVITE_GAME := "dire_straights"
+const INVITE_RECHECK := 10.0
+
+
+func _invite_rows(list: VBoxContainer, data: Dictionary) -> void:
+	var rows: Array = []
+	for i in data.get("sent", []):
+		match str(i["status"]):
+			"pending":
+				rows.append(_invite_row("%s wants to join your game" % i["guest_name"], Color("#4a3d14"),
+					[["Let in", Color("#3cb97a"), _let_in.bind(str(i["code"]), true)], ["Not now", Color("#3a4166"), _let_in.bind(str(i["code"]), false)]]))
+			"open":
+				rows.append(_invite_row("Your code %s · waiting for a friend to enter it" % i["code"], Color("#2b3358"),
+					[["Cancel", Color("#3a4166"), _drop_invite.bind(str(i["code"]))]]))
+			"accepted":
+				if i.get("game_id") != null:
+					rows.append(_invite_row("%s joined your invite" % i["guest_name"], Color("#1f3b33"),
+						[["Open", Color("#4c8dff"), _open_game.bind(str(i["game_id"]))]]))
+	for i in data.get("asked", []):
+		match str(i["status"]):
+			"pending":
+				rows.append(_invite_row("Waiting for %s to let you in" % i["host_name"], Color("#2b3358"),
+					[["Cancel", Color("#3a4166"), _withdraw.bind(str(i["code"]))]]))
+			"accepted":
+				if i.get("game_id") != null:
+					rows.append(_invite_row("%s let you in" % i["host_name"], Color("#1f3b33"),
+						[["Open", Color("#4c8dff"), _open_game.bind(str(i["game_id"]))]]))
+	if rows.is_empty():
+		return
+	var head := UI.label("INVITES", Vector2.ZERO, Vector2(600, 26), 18, UI.MUTED)
+	head.custom_minimum_size = Vector2(600, 26)
+	list.add_child(head)
+	list.move_child(head, 0)
+	for k in rows.size():
+		list.add_child(rows[k])
+		list.move_child(rows[k], k + 1)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(600, 6)
+	list.add_child(gap)
+	list.move_child(gap, rows.size() + 1)
+	var games_head := UI.label("GAMES", Vector2.ZERO, Vector2(600, 26), 18, UI.MUTED)
+	games_head.custom_minimum_size = Vector2(600, 26)
+	list.add_child(games_head)
+	list.move_child(games_head, rows.size() + 2)
+
+
+func _invite_row(text: String, color: Color, actions: Array) -> Control:
+	var row := Panel.new()
+	row.add_theme_stylebox_override("panel", UI.box(color, 16))
+	row.custom_minimum_size = Vector2(600, 112)
+	var l := UI.label(text, Vector2(18, 8), Vector2(564, 44), 22, UI.TEXT)
+	l.add_theme_font_override("font", UI.font(800))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(l)
+	var x := 18.0
+	for a in actions:
+		var b := UI.button(a[0], Vector2(x, 56), Vector2(170, 46), a[1], 20)
+		b.pressed.connect(a[2])
+		row.add_child(b)
+		x += 184.0
+	return row
+
+
+## The host lets someone in (or not) from the list, however long after they entered the code.
+func _let_in(code: String, yes: bool) -> void:
+	_busy(true, "One moment…")
+	var r := await DSOnline.call_fn(Online, "respond_invite", {"code": code, "accept": yes})
+	_busy(false)
+	if not r["ok"]:
+		_error(r["error"])
+		_show_home()
+		return
+	if yes and r["data"].get("game_id") != null:
+		_open_game(str(r["data"]["game_id"]))
+	else:
+		_show_home()
+
+
+func _drop_invite(code: String) -> void:
+	await DSOnline.call_fn(Online, "cancel_invite", {"code": code})
+	_show_home()
+
+
+## The person who entered a code changes their mind.
+func _withdraw(code: String) -> void:
+	await InvitesOnline.call_fn(Online, "withdraw", {"game": INVITE_GAME, "code": code})
+	_show_home()
+
+
+## While you look at Your games, check now and then for someone entering your code
+## (or letting you in), and redraw when anything changed.
+func _watch_invites(flow: int, first: Dictionary) -> void:
+	var before := JSON.stringify(first.get("data", {}))
+	while flow == _flow:
+		await _wait(INVITE_RECHECK)
+		if flow != _flow:
+			return
+		var r := await InvitesOnline.call_fn(Online, "list", {"game": INVITE_GAME})
+		if flow != _flow:
+			return
+		if r["ok"] and JSON.stringify(r["data"]) != before:
+			_show_home()
+			return
 
 
 # ------------------------------------------------------------------ invite a friend
@@ -332,6 +445,7 @@ func _show_invite() -> void:
 	_button("Copy code", 350, Color("#4c8dff"), _copy_code, 70, 24)
 	_text("Tell them: open Dire Straights, tap Play Online, then Join a friend's game, and enter this code.", 440, 22, UI.TEXT, 70)
 	var waiting := _text("Waiting for your friend to enter it…", 540, 22, UI.MUTED)
+	_text("You can leave this screen. If they enter it later, you'll see them under Your games and can let them in there.", 600, 20, UI.MUTED, 80)
 	_button("Cancel invite", 1060, Color("#3a4166"), _cancel_invite, 70, 22)
 	while flow == _flow:
 		await _wait(POLL)
@@ -364,6 +478,11 @@ func _copy_code() -> void:
 func _cancel_invite() -> void:
 	DSOnline.call_fn(Online, "cancel_invite", {"code": _invite_code})
 	_show_home()
+
+
+func _withdraw_then_join(code: String) -> void:
+	await InvitesOnline.call_fn(Online, "withdraw", {"game": INVITE_GAME, "code": code})
+	_show_join()
 
 
 ## The host decides whether the person who entered the code joins.
@@ -456,7 +575,9 @@ func _join(code: String, first_name: String) -> void:
 	var flow := _reset()
 	_text("Almost there!", 300, 34, UI.ACCENT)
 	_text("Waiting for %s to let you in…" % host, 370, 26, UI.TEXT, 80)
-	_button("Cancel", 600, Color("#3a4166"), _show_join, 70, 22)
+	_text("You can close this screen, or the app. When %s lets you in, the game shows up under Your games." % host, 460, 22, UI.MUTED, 90)
+	_button("Back to Your games", 600, Color("#4c8dff"), _show_home, 70, 24)
+	_button("Cancel my request", 690, Color("#3a4166"), _withdraw_then_join.bind(code), 70, 22)
 	while flow == _flow:
 		await _wait(POLL)
 		if flow != _flow:

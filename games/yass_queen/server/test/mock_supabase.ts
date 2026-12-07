@@ -114,7 +114,7 @@ function makeUser(meta: any, email?: string, password?: string) {
 }
 const session = (u: any) => ({ access_token: u.token, refresh_token: u.refresh, expires_in: 3600, user: { id: u.id, email: u.email, is_anonymous: u.is_anonymous } });
 
-export function serve(handler: (req: Request) => Promise<Response>, port: number) {
+export function serve(handler: (req: Request) => Promise<Response>, port: number, extra: Record<string, (req: Request) => Promise<Response>> = {}) {
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const c of req) chunks.push(c as Buffer);
@@ -135,8 +135,9 @@ export function serve(handler: (req: Request) => Promise<Response>, port: number
         return u ? send(200, session(u)) : send(400, { error_description: "Invalid login credentials" });
       }
       if (url.pathname === "/auth/v1/logout") return send(204, {});
-      if (url.pathname === "/functions/v1/yass-queen" || url.pathname === "/functions/v1/gem-heist") {  // the shared sign-in asks gem-heist for "me"
-        const r = await handler(new Request(url, { method: "POST", headers: req.headers as any, body: bodyText }));
+      const fnHandler = extra[url.pathname] ?? ((url.pathname === "/functions/v1/yass-queen" || url.pathname === "/functions/v1/gem-heist") ? handler : null);  // the shared sign-in asks gem-heist for "me"
+      if (fnHandler) {
+        const r = await fnHandler(new Request(url, { method: "POST", headers: req.headers as any, body: bodyText }));
         res.writeHead(r.status, { "Content-Type": "application/json" });
         return res.end(await r.text());
       }

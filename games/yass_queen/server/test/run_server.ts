@@ -3,5 +3,8 @@ register("./loader.mjs", import.meta.url);
 (globalThis as any).Deno = { env: { get: () => "mock" }, serve: (h: any) => { (globalThis as any).__handler = h; } };
 const { serve } = await import("./mock_supabase.ts");
 await import("../functions/yass-queen/index.ts");
-serve((globalThis as any).__handler, 54321);
+const game = (globalThis as any).__handler;
+await import("../../../../server/functions/invites/index.ts");   // shared: invites across the games
+const invites = (globalThis as any).__handler;
+serve(game, 54321, { "/functions/v1/invites": invites });
 console.log("mock supabase on 54321");
