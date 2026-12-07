@@ -1,0 +1,12 @@
+[configuration]
+
+entry_symbol = "native_push_init"
+compatibility_minimum = "4.5"
+reloadable = false
+
+[libraries]
+
+ios.debug = "res://addons/native_push/bin/libnative_push.ios.template_debug.xcframework"
+ios.release = "res://addons/native_push/bin/libnative_push.ios.template_release.xcframework"
+macos.debug = "res://addons/native_push/bin/libnative_push.macos.template_debug.dylib"
+macos.release = "res://addons/native_push/bin/libnative_push.macos.template_release.dylib"
