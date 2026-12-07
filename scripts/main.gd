@@ -107,7 +107,7 @@ func _ready() -> void:
 		Profile.creator_return = "main"
 		Profile.go("my_cards"))
 
-	var online := UI.button("Play Online", Vector2(160, 790), Vector2(400, 88), UI.ACCENT, 36)
+	var online := UI.button("Play a Person", Vector2(160, 790), Vector2(400, 88), UI.ACCENT, 36)
 	online.pressed.connect(func(): Profile.go("online"))
 	add_child(online)
 	var saved: Dictionary = Profile.saved_game()
@@ -118,15 +118,8 @@ func _ready() -> void:
 	var watch := UI.button("Learn to Play", Vector2(160, 990), Vector2(400, 74), Color("#4c8dff"), 28)
 	watch.pressed.connect(_watch)
 	add_child(watch)
-	if resumable:
-		var fresh := UI.button("Start a new game instead", Vector2(200, 1082), Vector2(320, 46), Color("#2f3866"), 18)
-		fresh.pressed.connect(func():
-			Profile.clear_saved_game()
-			_play_character())
-		add_child(fresh)
-	else:
+	if not resumable:
 		add_child(UI.label("Beat all 8 characters, then take on your friends.", Vector2(60, 1084), Vector2(600, 40), 18, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
-	add_child(UI.label("Use these character cards, or personalize them with yourself, your friends and your pets!", Vector2(60, 1150), Vector2(600, 70), 21, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER))
 
 
 func _continue_game() -> void:

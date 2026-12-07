@@ -114,11 +114,8 @@ func _ready() -> void:
 	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	bar.z_index=20
 	add_child(bar)
-	var recap_btn := UI.button("Replay", Vector2(620, 70), Vector2(70, 32), Color("#314742"), 15)
-	recap_btn.tooltip_text = "Replay their last turn"
-	recap_btn.pressed.connect(_on_recap_pressed)
-	add_child(recap_btn)
-	var menu:=UI.button("Menu",Vector2(620,24),Vector2(70,40),Color("#314742"),17)
+	# As tall as their vault cards, with a clear gap so it doesn't read as a third card.
+	var menu:=UI.button("Menu",Vector2(626,38),Vector2(74,SLOT.y),Color("#314742"),18)
 	if _practice:
 		menu.text = "Exit"
 		menu.tooltip_text = "Leave practice anytime"
@@ -509,7 +506,7 @@ class HandCard:
 func _draw_hand() -> void:
 	var cards:=g.hand(0)
 	board.add_child(UI.label("YOUR HAND · %d cards" % cards.size(),Vector2(22,HAND_Y-44),Vector2(360,34),21,UI.TEXT))
-	board.add_child(UI.label("Tap a card to flip",Vector2(382,HAND_Y-42),Vector2(316,30),18,UI.MUTED,HORIZONTAL_ALIGNMENT_RIGHT))
+	board.add_child(UI.label("Tap a card to zoom in",Vector2(382,HAND_Y-42),Vector2(316,30),18,UI.MUTED,HORIZONTAL_ALIGNMENT_RIGHT))
 	var area:=Vector2(684,1150.0-HAND_Y)
 	var gap:=10.0
 	var columns:=1

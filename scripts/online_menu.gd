@@ -1,5 +1,5 @@
 extends Control
-## Play Online: sign in, invite a friend (you confirm who joins), join with a code,
+## Play a Person: sign in, invite a friend (you confirm who joins), join with a code,
 ## find a player (or play a character while you wait), and your list of games.
 
 const POLL := 3.0
@@ -441,7 +441,7 @@ func _show_invite() -> void:
 	big.add_theme_constant_override("outline_size", 0)
 	_invite_code = code
 	_button("Copy code", 350, Color("#4c8dff"), _copy_code, 70, 24)
-	_text("Tell them: open Gem Heist, tap Play Online, then Join a friend's game, and enter this code.", 440, 22, UI.TEXT, 70)
+	_text("Tell them: open Gem Heist, tap Play a Person, then Join a friend's game, and enter this code.", 440, 22, UI.TEXT, 70)
 	var waiting := _text("Waiting for your friend to enter it…", 540, 22, UI.MUTED)
 	_text("You can leave this screen. If they enter it later, you'll see them under Your games and can let them in there.", 600, 20, UI.MUTED, 80)
 	Push.ask(self)
@@ -469,7 +469,7 @@ func _show_invite() -> void:
 
 
 func _copy_code() -> void:
-	DisplayServer.clipboard_set("Play Gem Heist with me! Open the app, tap Play Online, then Join a friend's game, and enter code %s" % _invite_code)
+	DisplayServer.clipboard_set("Play Gem Heist with me! Open the app, tap Play a Person, then Join a friend's game, and enter code %s" % _invite_code)
 	_status.add_theme_color_override("font_color", UI.MUTED)
 	_status.text = "Copied. Paste it into a text to your friend."
 
