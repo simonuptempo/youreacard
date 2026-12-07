@@ -951,6 +951,8 @@ func _show_results() -> void:
 		row.winner = p in g.winners
 		o.add_child(row)
 		y += 170
+	if _online:   # your record against this person
+		HeadToHead.show(o, "dire_straights", _game_id, Vector2(60, 940))
 	var again := UI.button("Play again" if not _online else "Your games", Vector2(110, 1064), Vector2(500, 90), UI.ACCENT, 34)
 	again.name = "Again"
 	again.add_theme_color_override("font_color", Color("#1b2038"))

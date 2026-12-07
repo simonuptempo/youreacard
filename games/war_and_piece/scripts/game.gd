@@ -1637,6 +1637,8 @@ func _show_game_over() -> void:
 			card.size = Vector2(120, 168)
 			card.setup(best)
 			o.add_child(card)
+	if _online:   # your record against this person
+		HeadToHead.show(o, "war_and_piece", _game_id, Vector2(60, 900))
 	var again := UI.button("Play again" if not _online else "Your games", Vector2(110, 1030), Vector2(500, 96), UI.ACCENT, 34)
 	again.add_theme_font_override("font", UI.font(800))
 	again.pressed.connect(func(): get_tree().reload_current_scene() if not _online else _leave())

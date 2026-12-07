@@ -34,6 +34,25 @@ check(l.d.asked[0].status === "accepted" && l.d.asked[0].game_id === acc.d.game_
 const mg = await call(guest, "yass-queen", "my_games");
 check(mg.d.games.some((g: any) => g.game_id === acc.d.game_id), "the game is in the guest's Your games");
 check((await call(host, "invites", "list", { game: "nope" })).s === 400, "unknown game refused");
+// Head-to-head: finish this game (Charlotte resigns), add a few old ones, and ask.
+await call(guest, "yass-queen", "resign", { game_id: acc.d.game_id });
+const tablesUrl = BASE + "/__tables";
+let rec = await call(host, "invites", "record", { game: "yass_queen", game_id: acc.d.game_id });
+check(rec.s === 200 && rec.d.opponent === "Charlotte" && rec.d.game.w === 1 && rec.d.game.l === 0, "Simon's record vs Charlotte in Yass Queen: 1-0 " + JSON.stringify(rec.d));
+rec = await call(guest, "invites", "record", { game: "yass_queen", game_id: acc.d.game_id });
+check(rec.d.opponent === "Simon" && rec.d.game.w === 0 && rec.d.game.l === 1 && rec.d.all.l === 1, "Charlotte's side: 0-1");
+check((await call(other, "invites", "record", { game: "yass_queen", game_id: acc.d.game_id })).s === 403, "someone else can't look");
+// A second game the other way round: Charlotte hosts and wins.
+const code2 = (await call(guest, "yass-queen", "create_invite")).d.code;
+await call(host, "yass-queen", "join_invite", { code: code2, name: "Simon" });
+const g2 = (await call(guest, "yass-queen", "respond_invite", { code: code2, accept: true })).d.game_id;
+await call(host, "yass-queen", "resign", { game_id: g2 });
+// ...and one still going, which doesn't count.
+const code3 = (await call(host, "yass-queen", "create_invite")).d.code;
+await call(guest, "yass-queen", "join_invite", { code: code3, name: "Charlotte" });
+await call(host, "yass-queen", "respond_invite", { code: code3, accept: true });
+rec = await call(host, "invites", "record", { game: "yass_queen", game_id: g2 });
+check(rec.d.game.w === 1 && rec.d.game.l === 1 && rec.d.all.w === 1 && rec.d.all.l === 1, "1-1 after a game each, whoever hosted; unfinished games don't count " + JSON.stringify(rec.d.game));
 srv.kill();
 console.log(fails ? `INVITES FAILED (${fails})` : "INVITES OK");
 process.exit(fails ? 1 : 0);

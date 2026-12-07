@@ -1,5 +1,6 @@
 // Invites across the You're a Card games: what you've sent and what you've asked to join,
-// so neither player has to keep a waiting screen open. Read-mostly: letting someone in still
+// so neither player has to keep a waiting screen open. Also head-to-head records ("record"),
+// worked out from finished games, so they're always right and include every game ever played. Read-mostly: letting someone in still
 // goes through each game's own function (respond_invite), which deals the new game.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -25,6 +26,12 @@ const TABLES: Record<string, string> = {
   war_and_piece: "wp_invites",
   dire_straights: "ds_invites",
   yass_queen: "yq_invites",
+};
+const GAME_TABLES: Record<string, string> = {
+  gem_heist: "games",
+  war_and_piece: "wp_games",
+  dire_straights: "ds_games",
+  yass_queen: "yq_games",
 };
 const ACCEPTED_DAYS = 7;   // an accepted invite stays in the list this long ("Charlotte joined")
 
@@ -68,6 +75,34 @@ const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
     sent.sort(newest);
     asked.sort(newest);
     return { sent, asked };
+  },
+
+  /** Your wins, losses and draws against the other player of this game: in this game and in
+   *  all the games together. Finished games only; a resignation counts as a win for the other. */
+  async record({ me, body }) {
+    const table = GAME_TABLES[String(body.game ?? "")];
+    if (!table) throw new Oops("Unknown game.");
+    const { data: g } = await db.from(table).select("seat0, seat1").eq("id", String(body.game_id ?? "")).maybeSingle();
+    if (!g || (g.seat0 !== me && g.seat1 !== me)) throw new Oops("That's not your game.", 403);
+    const them = g.seat0 === me ? g.seat1 : g.seat0;
+    if (!them) throw new Oops("No opponent.", 404);
+    const out: Record<string, { w: number; l: number; d: number }> = {};
+    const all = { w: 0, l: 0, d: 0 };
+    for (const [game, t] of Object.entries(GAME_TABLES)) {
+      const tally = { w: 0, l: 0, d: 0 };
+      for (const [a, b] of [[me, them], [them, me]]) {
+        const { data } = await db.from(t).select("winner, seat0, seat1, status").eq("seat0", a).eq("seat1", b).eq("status", "finished");
+        for (const r of data ?? []) {
+          const mine = r.seat0 === me ? 0 : 1;
+          if (r.winner === 2) tally.d++;
+          else if (r.winner === mine) tally.w++;
+          else if (r.winner === 1 - mine) tally.l++;
+        }
+      }
+      out[game] = tally;
+      all.w += tally.w; all.l += tally.l; all.d += tally.d;
+    }
+    return { opponent: await nameOf(them), game: out[String(body.game)], games: out, all };
   },
 
   /** The person who entered a code changes their mind before being let in. */

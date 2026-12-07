@@ -115,6 +115,11 @@ func run():
 	var t = table()
 	check(t != null and t.g.phase == "over", "the game ends")
 	check(await until(func(): return t.get_node_or_null("Results") != null, 10), "results shown")
+	var rec_ok := await until(func(): return t.get_node("Results").find_child("GameRecord", true, false) != null, 10)
+	check(rec_ok, "results show your record against Ben")
+	if rec_ok:
+		var txt: String = t.get_node("Results").find_child("GameRecord", true, false).text
+		check(txt == "Yass Queen: You 1 – 0 Ben" or txt == "Yass Queen: You 0 – 1 Ben", "record line: " + txt)
 	await shot("yq-online-results")
 	print("A moves %d, calls %d, winner %d by %s" % [a[0] + b[0], a[1] + b[1], t.g.winner, t.g.how])
 	print("E2E %s" % ("OK" if fails == 0 else "FAILED (%d)" % fails))
