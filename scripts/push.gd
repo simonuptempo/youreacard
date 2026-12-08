@@ -34,6 +34,7 @@ func _ready() -> void:
 		return
 	native = Engine.get_singleton("NativePush")
 	native.token_ready.connect(_on_token)
+	native.token_failed.connect(_on_token_failed)
 	native.opened.connect(func(_info): _open_tapped.call_deferred())
 	await get_tree().process_frame
 	_wake()
@@ -129,11 +130,21 @@ func turn_off() -> void:
 	await forget()
 
 
+## The iPhone wouldn't give us a token (e.g. a signing problem): tell the server's log, so it
+## can be fixed, and keep the reason for Settings.
+var failure := ""
+func _on_token_failed(reason: String) -> void:
+	failure = reason
+	if Online.signed_in():
+		_call("failed", {"reason": reason.left(300)})
+
+
 func _on_token(hex: String) -> void:
 	if hex == "" or not Online.signed_in() or muted:
 		return
 	var r := await _call("register", {"token": hex})
 	if r["ok"]:
+		failure = ""
 		token = hex
 		_save()
 		if r["data"].get("badge") != null:

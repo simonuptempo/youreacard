@@ -141,6 +141,12 @@ const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
     return { ok: true, registered: true, badge: await badgeFor(me) };
   },
 
+  /** The phone couldn't get a device token: log why (shows in the function's logs). */
+  async failed({ me, body }) {
+    console.error(`push token failed for ${me}: ${String(body.reason ?? "").slice(0, 300)}`);
+    return { ok: true };
+  },
+
   async unregister({ me, body }) {
     await db.from("push_tokens").delete().eq("token", String(body.token ?? "").toLowerCase()).eq("user_id", me);
     return { ok: true };

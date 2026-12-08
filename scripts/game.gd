@@ -2403,9 +2403,32 @@ func _online_open(id: String) -> void:
 	elif _online_seq == 0 and g.turn_number <= 1:
 		_coin_flip(g.current)  # both players see the same, already-settled coin flip
 	elif g.current == 0:
-		_finish_replays()
+		await _online_catch_up()
 	else:
 		_online_wait()
+
+
+## Opening a game that's waiting on you: replay what they did since your last move (with the
+## recap), unless you've already started your turn. Looks back at most CATCH_UP moves.
+const CATCH_UP := 40
+func _online_catch_up() -> void:
+	var r := await Online.call_fn("state", {"game_id": _online_game, "since_seq": max(0, _online_seq - CATCH_UP)})
+	if not is_inside_tree():
+		return
+	var moves: Array = r["data"].get("moves", []) if r["ok"] else []
+	var last_mine := -1
+	for i in moves.size():
+		if moves[i].get("mine", false):
+			last_mine = i
+	if last_mine < 0 or last_mine == moves.size() - 1:
+		_finish_replays()   # nothing of theirs since your last move (or no move of yours to start from)
+		return
+	var before := GameState.from_view(moves[last_mine]["view"])
+	before.players[1]["name"] = bot_name
+	var d: Dictionary = r["data"].duplicate()
+	d["moves"] = moves.slice(last_mine + 1)
+	mode = "busy"
+	_online_replay(before, d)
 
 
 func _online_act(m: Dictionary) -> void:

@@ -65,45 +65,15 @@ static void yac_did_fail(id self, SEL cmd, UIApplication *app, NSError *error) {
 	}
 }
 
-// Godot passes app-delegate events on to registered "services": the clean way in. Godot's
-// class has been named differently across versions, so look for each.
-@interface YACAppService : UIResponder <UIApplicationDelegate>
-@end
-
-@implementation YACAppService
-- (void)application:(UIApplication *)app didRegisterForRemoteNotificationsWithDeviceToken:(NSData *)token {
-	yac_did_register(nil, nil, app, token);
-}
-- (void)application:(UIApplication *)app didFailToRegisterForRemoteNotificationsWithError:(NSError *)error {
-	yac_did_fail(nil, nil, app, error);
-}
-@end
-
-static YACAppService *app_service = nil;
-
-static bool add_godot_service() {
-	SEL add = NSSelectorFromString(@"addService:");
-	for (NSString *name in @[ @"GDTApplicationDelegate", @"GodotApplicationDelegate", @"GodotApplicalitionDelegate" ]) {
-		Class cls = NSClassFromString(name);
-		if (cls && [cls respondsToSelector:add]) {
-			app_service = [YACAppService new];
-			((void (*)(id, SEL, id))objc_msgSend)(cls, add, app_service);
-			return true;
-		}
-	}
-	return false;
-}
-
 static void hook_delegate() {
 	static bool done = false;
 	if (done) {
 		return;
 	}
 	done = true;
-	if (add_godot_service()) {
-		return;
-	}
-	// Fallback: wrap the delegate's own methods (keeping what they did), or add them.
+	// Godot 4.7's app delegate doesn't pass the device token on to its "services", so
+	// addService: alone never hears it. Wrap the delegate's own methods (keeping what they
+	// did), or add them.
 	id<UIApplicationDelegate> delegate = UIApplication.sharedApplication.delegate;
 	if (delegate == nil) {
 		return;

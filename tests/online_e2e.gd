@@ -17,6 +17,15 @@ func _process(_d: float) -> bool:
 		phase = "signing"
 		_host()
 		return false
+	if phase == "check":
+		var c = current_scene
+		if c != null and "g" in c and c.g != null and c._replaying:
+			print("E2E CATCHUP OK: opening the game replays their turn")
+			quit(0)
+			return true
+		if steps > _check_deadline:
+			print("E2E CATCHUP FAILED: no replay on opening the game"); quit(1); return true
+		return false
 	if phase != "playing":
 		return false
 	var s = current_scene
@@ -27,6 +36,13 @@ func _process(_d: float) -> bool:
 		print("E2E OK")
 		quit(0)
 		return true
+	if s._my_recap_open:
+		s._continue_from_my_recap()
+		return false
+	if _leave_when_sent and s._waiting:
+		phase = "away"
+		_away.call_deferred(s._online_game)
+		return false
 	if s._replaying and is_instance_valid(s._replay_panel):
 		replays += 1
 		s._end_replay_now()
@@ -46,12 +62,31 @@ func _process(_d: float) -> bool:
 	my_moves += 1
 	if m["type"] == "end":
 		s._on_end_pressed()
+		if OS.get_environment("CATCHUP") != "":
+			_leave_when_sent = true
 	elif m["type"] == "discard":
 		s.mode = "discard"
 		s._on_hand_tapped(null, m["card"])
 	else:
 		s._apply_and_clear(m)
 	return false
+
+var _check_deadline := 0
+var _leave_when_sent := false
+## Leave after ending a turn, come back once they've played: their turn should replay.
+func _away(gid: String) -> void:
+	var O = root.get_node("Online")
+	change_scene_to_file("res://scenes/main.tscn")
+	while true:
+		await create_timer(0.5).timeout
+		var st = await O.call_fn("state", {"game_id": gid, "since_seq": 1000000})
+		if st["ok"] and int(st["data"]["view"]["current"]) == 0:
+			break
+	print("A back: it's my turn again")
+	O.game_id = gid
+	change_scene_to_file("res://scenes/game.tscn")
+	_check_deadline = steps + 3000
+	phase = "check"
 
 func _host() -> void:
 	var O = root.get_node("Online")

@@ -184,7 +184,9 @@ func _update_push() -> void:
 	_push_on = s in ["authorized", "provisional", "ephemeral"] and not Push.muted
 	_push_btn.text = "Turn notifications: On" if _push_on else "Turn notifications: Off"
 	_push_btn.add_theme_color_override("font_color", UI.ACCENT if _push_on else UI.TEXT)
-	if s == "denied" and not Push.muted:
+	if Push.failure != "" and not Push.muted:
+		_status.text = "This phone couldn't sign up for notifications: %s" % Push.failure
+	elif s == "denied" and not Push.muted:
 		_status.text = "Notifications are off in iPhone Settings. Tap to open them."
 
 
