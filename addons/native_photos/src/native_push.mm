@@ -246,6 +246,10 @@ void NativePushIOS::set_badge(int p_count) {
 		} else {
 			UIApplication.sharedApplication.applicationIconBadgeNumber = n;
 		}
+		// Nothing waiting on you any more: clear old "Your turn" banners from Notification Center too.
+		if (n == 0) {
+			[center() removeAllDeliveredNotifications];
+		}
 	});
 #endif
 }

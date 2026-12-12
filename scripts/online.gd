@@ -111,6 +111,8 @@ func call_fn(action: String, payload: Dictionary = {}) -> Dictionary:
 		# Expired or deleted account: try one refresh, then give up.
 		if await _refresh():
 			r = await _http(HTTPClient.METHOD_POST, FN, body)
+	if r["ok"] and action in ["act", "resign"]:
+		Push.soon_badge()   # your turn may be over: the icon number drops now
 	return r
 
 

@@ -19,4 +19,8 @@ static func call_fn(online: Node, action: String, payload: Dictionary = {}) -> D
 	var r: Dictionary = await online._http(HTTPClient.METHOD_POST, FN, body)
 	if r["status"] == 401 and await online._refresh():
 		r = await online._http(HTTPClient.METHOD_POST, FN, body)
+	if r["ok"] and action in ["act", "resign"]:
+		var push = online.get_node_or_null("/root/Push")
+		if push:
+			push.soon_badge()   # your turn may be over: the icon number drops now
 	return r

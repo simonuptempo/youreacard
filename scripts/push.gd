@@ -153,13 +153,35 @@ func _on_token(hex: String) -> void:
 
 ## The number on the app icon: games waiting on you.
 func refresh_badge() -> void:
-	if not available() or not Online.signed_in() or _badge_busy:
+	if not available() or not Online.signed_in():
+		return
+	if _badge_busy:
+		_badge_again = true
 		return
 	_badge_busy = true
 	var r := await _call("badge")
 	_badge_busy = false
 	if r["ok"]:
 		native.set_badge(int(r["data"].get("badge", 0)))
+	if _badge_again:
+		_badge_again = false
+		refresh_badge()
+
+
+var _badge_again := false
+var _soon: SceneTreeTimer
+
+
+## After a move in an online game: once the moves settle (a turn is often several), update the
+## icon number, so it drops as soon as you've played your turn, not the next time you open the app.
+func soon_badge() -> void:
+	if not available():
+		return
+	var t := get_tree().create_timer(1.5)
+	_soon = t
+	await t.timeout
+	if _soon == t:
+		refresh_badge()
 
 
 ## Signing out: this phone stops getting that account's notifications.

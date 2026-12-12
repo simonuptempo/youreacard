@@ -108,6 +108,21 @@ func run():
 	fake.opened.emit(fake.pending)
 	check(await until(func(): return table() != null and table().g != null, 15), "tapping it opens the game")
 	check(table()._game_id == gid, "the right game")
+	# Ana plays her turn: the icon number drops to 0 straight away, no reopening the app.
+	var r = await YQOnline.call_fn(Online, "act", {"game_id": gid, "move": {"t": "draw"}})
+	var guard := 0
+	while r["ok"] and r["data"]["my_turn"] and guard < 5:
+		guard += 1
+		var v: Dictionary = r["data"]["view"]
+		var t := "give" if v["step"] == "give" else "discard"
+		var pick = null
+		for c in v["hands"][0]:
+			if not (int(c["id"]) in v.get("no_return", [])):
+				pick = c
+				break
+		r = await YQOnline.call_fn(Online, "act", {"game_id": gid, "move": {"t": t, "id": pick["id"]}})
+	check(r["ok"] and not r["data"]["my_turn"], "Ana played her turn")
+	check(await until(func(): return fake.badge == 0, 6), "icon number back to 0 right after her turn")
 	# The Settings switch: off stops this phone; on brings it back, asking the iPhone if it never has.
 	change_scene_to_file("res://scenes/settings.tscn")
 	await until(func(): return current_scene != null and current_scene.find_child("PushSwitch", true, false) != null, 10)
