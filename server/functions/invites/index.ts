@@ -33,7 +33,6 @@ const GAME_TABLES: Record<string, string> = {
   dire_straights: "ds_games",
   yass_queen: "yq_games",
 };
-const ACCEPTED_DAYS = 7;   // an accepted invite stays in the list this long ("Charlotte joined")
 
 async function nameOf(id: string | null): Promise<string> {
   if (!id) return "";
@@ -50,25 +49,22 @@ function tableFor(game: unknown): string {
 type Ctx = { me: string; body: Record<string, any> };
 
 const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
-  /** sent: codes you made (waiting / someone wants in / joined); asked: codes you entered. */
+  /** sent: codes you made (waiting / someone wants in); asked: codes you entered, still waiting. */
   async list({ me, body }) {
     const table = tableFor(body.game);
     const now = new Date();
-    const recent = new Date(now.getTime() - ACCEPTED_DAYS * 86400000);
     const live = (i: any) => new Date(i.expires_at) > now;
     const { data: mine } = await db.from(table).select("*").eq("host", me);
     const sent = [];
     for (const i of mine ?? []) {
-      const keep = (i.status === "open" || i.status === "pending") ? live(i)
-        : i.status === "accepted" && new Date(i.created_at) > recent;
-      if (!keep) continue;
+      // Once someone's in, the game itself is in Your games: the invite drops off the list.
+      if (!((i.status === "open" || i.status === "pending") && live(i))) continue;
       sent.push({ code: i.code, status: i.status, guest_name: i.guest_name ?? "", game_id: i.game_id, created_at: i.created_at, rematch: !!i.rematch_of });
     }
     const { data: theirs } = await db.from(table).select("*").eq("guest", me);
     const asked = [];
     for (const i of theirs ?? []) {
-      const keep = i.status === "pending" ? live(i) : i.status === "accepted" && new Date(i.created_at) > recent;
-      if (!keep) continue;
+      if (!(i.status === "pending" && live(i))) continue;
       asked.push({ code: i.code, status: i.status, host_name: await nameOf(i.host), game_id: i.game_id, created_at: i.created_at, rematch: !!i.rematch_of });
     }
     const newest = (a: any, b: any) => String(b.created_at).localeCompare(String(a.created_at));

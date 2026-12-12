@@ -30,7 +30,7 @@ await call(guest, "yass-queen", "join_invite", { code, name: "Charlotte" });
 const acc = await call(host, "yass-queen", "respond_invite", { code, accept: true });
 check(acc.s === 200 && acc.d.game_id, "host lets them in from the list");
 l = await call(guest, "invites", "list", G);
-check(l.d.asked[0].status === "accepted" && l.d.asked[0].game_id === acc.d.game_id, "guest sees: you're in");
+check(l.d.asked.length === 0, "once in, the invite drops off the list (the game is in Your games)");
 const mg = await call(guest, "yass-queen", "my_games");
 check(mg.d.games.some((g: any) => g.game_id === acc.d.game_id), "the game is in the guest's Your games");
 check((await call(host, "invites", "list", { game: "nope" })).s === 400, "unknown game refused");

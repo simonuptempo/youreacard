@@ -31,6 +31,13 @@ func find_text(n: Node, sub: String) -> Label:
 		var f := find_text(c, sub)
 		if f != null: return f
 	return null
+func find_button(n: Node, sub: String) -> Button:
+	if n is Button and (n as Button).text.contains(sub) and (n as Button).is_visible_in_tree():
+		return n
+	for c in n.get_children():
+		var f := find_button(c, sub)
+		if f != null: return f
+	return null
 func row_button(l: Label, text: String) -> Button:
 	for c in l.get_parent().get_children():
 		if c is Button and (c as Button).text == text: return c
@@ -79,9 +86,10 @@ func run():
 	check(await until(func(): return find_text(menu(), "Waiting for Ben to let you in") != null, 10), "Your games shows: waiting for Ben")
 	await shot("inv-4-waiting-for-ben")
 	FileAccess.open("/tmp/yqi_ready.txt", FileAccess.WRITE).store_string("go")
-	check(await until(func(): return find_text(menu(), "Ben let you in") != null, 30), "when Ben lets her in, the list says so")
+	# Once Ben lets her in, the invite drops off the list and the game itself shows up.
+	check(await until(func(): return find_button(menu(), "vs Ben") != null and find_text(menu(), "Waiting for Ben") == null, 30), "when Ben lets her in, the game is in the list (and the invite is gone)")
 	await shot("inv-5-let-in")
-	row_button(find_text(menu(), "Ben let you in"), "Open").pressed.emit()
+	find_button(menu(), "vs Ben").pressed.emit()
 	check(await until(func(): return table() != null and table().g != null, 15), "the game opens from the list")
 	print("INVITES UI %s" % ("OK" if fails == 0 else "FAILED (%d)" % fails))
 	quit(1 if fails else 0)
