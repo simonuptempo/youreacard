@@ -1093,20 +1093,58 @@ func _choice_row(parent: Control, label: String, options: Array, current: String
 
 # ------------------------------------------------------------------ small widgets
 
-## An opponent: portrait, name, last move, and their land (queen and gifts, face up).
+## An opponent: portrait, name, their moves (newest at the bottom; drag to scroll back), and their
+## land (queen face up for all to see).
 class _Chip extends Control:
 	signal tapped
+	const MAX_MOVES := 40
 	var role := ""
 	var title := ""
-	var action := ""
+	var action := "":
+		set(v):
+			if v == "":
+				return
+			# "drew two" then "drew two, discarded 1": the same move, finished
+			if not moves.is_empty() and action != "" and v.begins_with(action):
+				moves[-1] = v
+			else:
+				moves.append(v)
+				if moves.size() > MAX_MOVES:
+					moves.pop_front()
+			action = v
+			_show_moves(true)
+	var moves: Array[String] = []
 	var active := false
 	var pickable := false
 	var steal := false       # you can steal their queen right now
 	var queen := {}
 	var _face: Control
+	var _clip: Control       # the moves, clipped to the card
+	var _log: Label
+	var _press := Vector2.INF
+	var _dragged := false
+
+	func _big() -> bool:
+		return size.x > 400
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
+		_clip = Control.new()
+		_clip.name = "Moves"
+		_clip.clip_contents = true
+		_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_clip)
+		_log = Label.new()
+		_log.name = "MovesText"
+		_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_log.add_theme_font_override("font", UI.font(700))
+		_log.add_theme_font_size_override("font_size", 24 if _big() else (21 if size.x > 300 else 17))
+		_log.add_theme_color_override("font_color", Color("#9fe3c6"))
+		_log.add_theme_constant_override("line_spacing", -2)
+		_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_clip.add_child(_log)
+		_layout()
+		resized.connect(_layout)
 		if role == "":       # an online player: their initial in a circle
 			_face = _Initial.new()
 			_face.size = Vector2(52, 52)
@@ -1122,17 +1160,61 @@ class _Chip extends Control:
 		_face.position = Vector2(8, 8)
 		add_child(_face)
 
+	func _layout() -> void:
+		if _clip == null:
+			return
+		var top := 54.0 if _big() else 42.0
+		_clip.position = Vector2(68, top)
+		_clip.size = Vector2(maxf(size.x - 76, 20), maxf(size.y - top - 6, 20))
+		_log.size = Vector2(_clip.size.x, 0)
+		_show_moves(true)
+
+	## Newest move at the bottom; `to_end` jumps there (a new move), otherwise keep the scroll.
+	func _show_moves(to_end := false) -> void:
+		if _log == null:
+			return
+		_log.text = "\n".join(moves.map(func(m): return "• " + m))
+		_log.reset_size()
+		_log.size.x = _clip.size.x
+		var h := _log.get_minimum_size().y
+		var lo := minf(0.0, _clip.size.y - h)
+		_log.position.y = lo if to_end else clampf(_log.position.y, lo, 0.0)
+		queue_redraw()
+
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			tapped.emit()
+		# Tap gives them a card; drag up/down scrolls back through their moves.
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_press = e.position
+				_dragged = false
+			elif _press != Vector2.INF:
+				if not _dragged:
+					tapped.emit()
+				_press = Vector2.INF
 			accept_event()
+		elif e is InputEventMouseMotion and _press != Vector2.INF:
+			if not _dragged and e.position.distance_to(_press) > 12:
+				_dragged = true
+			if _dragged:
+				_log.position.y += e.relative.y
+				_show_moves()
+			accept_event()
+
+	func _process(_d: float) -> void:
+		if _clip:
+			_clip.visible = not steal
 
 	func _draw() -> void:
 		var edge := UI.ACCENT if (active or pickable) else Color(0, 0, 0, 0)
 		draw_style_box(UI.box(Color("#3a2c4f") if pickable else Color("#2b2546"), 16, edge, 3 if (active or pickable) else 0), Rect2(Vector2.ZERO, size))
 		var f := UI.font(900)
-		draw_string(f, Vector2(68, 32), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - 72, 22 if size.x > 200 else 19, UI.TEXT)
-		draw_string(UI.font(700), Vector2(68, 56), action, HORIZONTAL_ALIGNMENT_LEFT, size.x - 72, 16, Color("#9fe3c6"))
+		var big := _big()
+		var caption := ("Queen of " + YQState.suit_name(queen["suit"])) if not queen.is_empty() else ""
+		var cap_w := 0.0
+		if big and caption != "":
+			cap_w = UI.font(800).get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+			draw_string(UI.font(800), Vector2(size.x - 12 - cap_w, 38), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, GOLD)
+		draw_string(f, Vector2(68, 40 if big else 32), title, HORIZONTAL_ALIGNMENT_LEFT, size.x - 80 - cap_w, 33 if big else (26 if size.x > 300 else 22), UI.TEXT)
 		# Their queen, face up for all to see.
 		if not queen.is_empty():
 			var r := Rect2(8, 70, 40, 58)
@@ -1140,11 +1222,9 @@ class _Chip extends Control:
 			var col := Color("#c8343e") if YQState.color(queen["suit"]) == "R" else Color("#1e2233")
 			draw_string(f, Vector2(r.position.x, r.position.y + 25), "Q", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 19, col)
 			SSCardView.suit_on(self, queen["suit"], Vector2(r.position.x + 20, r.position.y + 42), 8, col)
-			draw_string(UI.font(800), Vector2(56, 98), "has the Queen", HORIZONTAL_ALIGNMENT_LEFT, size.x - 60, 15, GOLD)
-			draw_string(UI.font(800), Vector2(56, 118), "of " + YQState.suit_name(queen["suit"]), HORIZONTAL_ALIGNMENT_LEFT, size.x - 60, 15, GOLD)
 			if steal:
-				var big := 30 if size.x > 400 else 20
-				draw_string(f, Vector2(size.x * 0.42, 88), "TAP TO STEAL HER!", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.56, big, GOLD)
+				var big_t := 30 if big else 20
+				draw_string(f, Vector2(size.x * 0.42, 88), "TAP TO STEAL HER!", HORIZONTAL_ALIGNMENT_CENTER, size.x * 0.56, big_t, GOLD)
 
 
 ## One suit: its symbol, your points, and a bar toward 60.

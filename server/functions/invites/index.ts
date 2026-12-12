@@ -105,6 +105,21 @@ const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
     return { opponent: await nameOf(them), game: out[String(body.game)], games: out, all };
   },
 
+  /** Your online games still going, per game: for the badges on the home screen, and so opening
+   *  the app can go straight to your turn when there's just one. current_seat 2 = either player. */
+  async active({ me }) {
+    const out: Record<string, { game_id: string; my_turn: boolean }[]> = {};
+    for (const [game, t] of Object.entries(GAME_TABLES)) {
+      const { data } = await db.from(t).select("id, seat0, seat1, current_seat, updated_at").eq("status", "active")
+        .or(`seat0.eq.${me},seat1.eq.${me}`).order("updated_at", { ascending: false });
+      out[game] = (data ?? []).map((r) => {
+        const seat = r.seat0 === me ? 0 : 1;
+        return { game_id: r.id, my_turn: r.current_seat === seat || r.current_seat === 2 };
+      });
+    }
+    return { games: out };
+  },
+
   /** The person who entered a code changes their mind before being let in. */
   async withdraw({ me, body }) {
     const table = tableFor(body.game);

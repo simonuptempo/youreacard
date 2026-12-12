@@ -26,18 +26,12 @@ func _ready() -> void:
 		Profile.go.call_deferred("onboarding")
 		return
 	# Opening the app: go straight back to the game you were in, even if the app was closed.
-	if not Profile.launch_checked:
-		Profile.launch_checked = true
-		var online: Dictionary = Profile.saved_game(Profile.ONLINE_SAVE)
-		var local: Dictionary = Profile.saved_game()
-		if online.has("online") and Online.signed_in() and AgeGate.ok():
-			Online.game_id = str(online["online"])
-			Profile.go.call_deferred("game")
-			return
-		if local.has("state") and bool(local.get("open", true)):
-			Profile.resume_game = true
-			Profile.go.call_deferred("game")
-			return
+	# Signed in, that's decided once we know your online games (see _check_online).
+	var launching := not Profile.launch_checked
+	Profile.launch_checked = true
+	var online_ok := Online.signed_in() and AgeGate.ok()
+	if launching and not online_ok and _resume_local():
+		return
 	theme = UI.make_theme()
 	var bg := ColorRect.new()
 	bg.color = UI.BG
@@ -89,6 +83,74 @@ func _ready() -> void:
 	add_child(pick)
 	for i in GAMES.size():
 		_tile(GAMES[i], Vector2(28, 524 + i * (TILE_H + TILE_GAP)))
+	if online_ok:
+		_check_online(launching)
+
+
+## A game against the characters left open: back into it.
+func _resume_local() -> bool:
+	var local: Dictionary = Profile.saved_game()
+	if local.has("state") and bool(local.get("open", true)):
+		Profile.resume_game = true
+		Profile.go.call_deferred("game")
+		return true
+	return false
+
+
+var _tiles := {}   # game id -> its tile, for the badge
+
+
+## Your online games: a badge on each game with games going (and "Your turn" when one waits on
+## you). Opening the app with just one online game going, and it's your turn: straight to it.
+func _check_online(launching: bool) -> void:
+	var r := await InvitesOnline.call_fn(Online, "active")
+	if not is_inside_tree():
+		return
+	if not r["ok"]:
+		if launching:   # offline: the last online Gem Heist game, else a game against the characters
+			var online: Dictionary = Profile.saved_game(Profile.ONLINE_SAVE)
+			if online.has("online"):
+				Online.game_id = str(online["online"])
+				Profile.go("game")
+			else:
+				_resume_local()
+		return
+	var games: Dictionary = r["data"].get("games", {})
+	var all: Array = []
+	for id in games:
+		var list: Array = games[id]
+		for x in list:
+			all.append([id, x])
+		if _tiles.has(id) and not list.is_empty():
+			_badge(_tiles[id], list)
+	if launching:
+		if all.size() == 1 and bool(all[0][1].get("my_turn", false)):
+			Push.open_game(all[0][0], str(all[0][1]["game_id"]))
+		elif all.is_empty():
+			_resume_local()
+
+
+func _badge(tile: Button, list: Array) -> void:
+	var n := list.size()
+	var mine := list.filter(func(x): return bool(x.get("my_turn", false))).size()
+	var dot := Panel.new()
+	dot.name = "Badge"
+	var w := 44.0 if n < 10 else 56.0
+	dot.position = Vector2(tile.size.x - w - 10, 10)
+	dot.size = Vector2(w, 44)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.add_theme_stylebox_override("panel", UI.box(Color("#e5483d"), 22, Color.WHITE, 3))
+	tile.add_child(dot)
+	var num := UI.label(str(n), Vector2.ZERO, dot.size, 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	num.add_theme_font_override("font", UI.font(900))
+	dot.add_child(num)
+	var st: Label = tile.get_node_or_null("Status")
+	if st:
+		var what := "%d online game%s going" % [n, "" if n == 1 else "s"]
+		if mine > 0:
+			what = "Your turn · " + what
+		st.text = what + "  ›"
 
 
 func _tile(game: Dictionary, pos: Vector2) -> void:
@@ -111,6 +173,7 @@ func _tile(game: Dictionary, pos: Vector2) -> void:
 			else:
 				Profile.go("main"))
 	add_child(b)
+	_tiles[game["id"]] = b
 	var art := GameArt.new()
 	art.kind = game["id"]
 	art.position = Vector2(14, 8)
@@ -130,6 +193,7 @@ func _tile(game: Dictionary, pos: Vector2) -> void:
 	if ready and game["id"] == "war_and_piece" and WarSave.has_game():  # War and Piece: a game in progress
 		status = "Continue your game"
 	var st := UI.label(status + ("  ›" if ready else ""), Vector2(186, 82), Vector2(466, 30), 20, Color("#3cb97a") if ready else Color("#8890b0"))
+	st.name = "Status"
 	st.add_theme_font_override("font", UI.font(800))
 	b.add_child(st)
 

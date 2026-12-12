@@ -180,6 +180,13 @@ func _open_tapped() -> void:
 	var id := str(info.get("game_id", ""))
 	if not GAMES.has(game) or id == "" or not Online.signed_in() or not Profile.onboarded:
 		return
+	open_game(game, id)
+
+
+## Open one online game (game: a GAMES key) at its table.
+func open_game(game: String, id: String) -> void:
+	if not GAMES.has(game) or id == "":
+		return
 	match game:
 		"gem_heist":
 			Online.game_id = id

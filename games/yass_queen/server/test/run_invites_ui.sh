@@ -9,7 +9,7 @@ sleep 1.5
 node --experimental-strip-types --no-warnings ${BEN:-invite_b.ts} > /tmp/yqi_b.log 2>&1 &
 B=$!
 cd ../../../..
-YAC_SERVER=http://127.0.0.1:54321 timeout 300 ${GODOT_RUN:-$GODOT --headless} --path . -s res://games/yass_queen/tests/${TEST:-invites_ui}.gd 2>&1 | grep -E "^A |INVITES|PUSH|REMATCH|SCRIPT|ERROR: [^NGC]" | grep -v gdextension | head -40
+YAC_SERVER=http://127.0.0.1:54321 timeout 300 ${GODOT_RUN:-$GODOT --headless} --path . -s res://games/yass_queen/tests/${TEST:-invites_ui}.gd 2>&1 | grep -E "^A |INVITES|PUSH|REMATCH|HOME|SCRIPT|ERROR: [^NGC]" | grep -v gdextension | head -40
 sleep 1
 kill $B $SRV 2>/dev/null
 echo "--- Ben"; cat /tmp/yqi_b.log
