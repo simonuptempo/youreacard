@@ -56,6 +56,8 @@ async function nameOf(id: string | null): Promise<string> {
 // ------------------------------------------------------------------ Apple (APNs)
 
 let apnsJwt = { token: "", at: 0 };
+// What happened on this request's sends (returned to the database caller, for checking).
+let diag: string[] = [];
 
 function b64url(bytes: Uint8Array | string): string {
   const s = typeof bytes === "string" ? btoa(bytes) : btoa(String.fromCharCode(...bytes));
@@ -81,7 +83,11 @@ async function appleToken(): Promise<string | null> {
  *  remembers which worked. Forgets tokens Apple says are gone. */
 async function sendTo(row: { token: string; sandbox: boolean | null }, payload: unknown): Promise<boolean> {
   const jwt = await appleToken();
-  if (!jwt) return false;
+  if (!jwt) {
+    console.error("apns: no key (APNS_KEY / APNS_KEY_ID / APNS_TEAM_ID secrets missing)");
+    diag.push("no key");
+    return false;
+  }
   const order = row.sandbox === true ? [true] : row.sandbox === false ? [false] : [false, true];
   for (const sandbox of order) {
     const host = sandbox ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
@@ -91,25 +97,29 @@ async function sendTo(row: { token: string; sandbox: boolean | null }, payload: 
       body: JSON.stringify(payload),
     });
     if (r.ok) {
+      diag.push(`sent (${sandbox ? "sandbox" : "production"})`);
       if (row.sandbox !== sandbox) await db.from("push_tokens").update({ sandbox }).eq("token", row.token);
       return true;
     }
     const why = (await r.json().catch(() => ({}))).reason ?? "";
+    diag.push(`${sandbox ? "sandbox" : "production"} ${r.status} ${why}`);
     if (r.status === 410 || why === "Unregistered") {
       await db.from("push_tokens").delete().eq("token", row.token);
       return false;
     }
-    if (why !== "BadDeviceToken") {
-      console.error("apns", r.status, why);
-      return false;
-    }
+    console.error("apns", sandbox ? "sandbox" : "production", r.status, why);
+    if (why !== "BadDeviceToken") return false;
   }
   return false;
 }
 
 export async function notify(user: string, title: string, body: string, extra: Record<string, unknown>) {
-  const { data: tokens } = await db.from("push_tokens").select("token, sandbox").eq("user_id", user);
-  if (!tokens?.length) return 0;
+  const { data: tokens, error } = await db.from("push_tokens").select("token, sandbox").eq("user_id", user);
+  if (error) diag.push("tokens: " + error.message);
+  if (!tokens?.length) {
+    diag.push(`no phone for ${user.slice(0, 8)}`);
+    return 0;
+  }
   const payload = { aps: { alert: { title, body }, badge: await badgeFor(user), sound: "default" }, ...extra };
   let sent = 0;
   for (const t of tokens) if (await sendTo(t, payload)) sent++;
@@ -187,12 +197,19 @@ async function invite(body: Record<string, any>) {
   const table = String(body.table ?? "");
   const gameTable = INVITES[table];
   if (!gameTable) throw new Oops("Unknown game.");
-  const { data: i } = await db.from(table).select("code, host, guest, guest_name, status, game_id").eq("code", String(body.code ?? "")).maybeSingle();
-  if (!i || !i.guest || (i.status !== "pending" && i.status !== "accepted")) return { sent: 0 };
+  const { data: i } = await db.from(table).select("code, host, guest, guest_name, status, game_id, rematch_of").eq("code", String(body.code ?? "")).maybeSingle();
+  if (!i || !i.guest || (i.status !== "pending" && i.status !== "accepted")) return { sent: 0, skipped: i ? i.status : "no invite" };
   const { error } = await db.from("push_sent").insert({ move_key: `${table}:${i.code}:${i.status}:${i.guest}` });
   if (error) return { sent: 0, duplicate: true };
   const game = GAMES[gameTable];
   const extra = { game: GAME_IDS[gameTable], game_id: i.game_id ?? "" };
+  if (i.rematch_of) {
+    // Tapping opens the finished game, whose results screen has Yes / No.
+    if (i.status === "pending") extra.game_id = i.rematch_of;
+    if (i.status === "pending")
+      return { sent: await notify(i.host, `${i.guest_name || "Your opponent"} wants a rematch`, `Play ${game} again? Say yes or no in Your games.`, extra) };
+    return { sent: await notify(i.guest, `Rematch on!`, `${await nameOf(i.host)} said yes to another ${game} game.`, extra) };
+  }
   if (i.status === "pending")
     return { sent: await notify(i.host, `${i.guest_name || "A friend"} wants to join`, `Let them into your ${game} game.`, extra) };
   return { sent: await notify(i.guest, `You're in!`, `${await nameOf(i.host)} let you into their ${game} game.`, extra) };
@@ -202,15 +219,17 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const body = await req.json().catch(() => ({}));
-    if (body.action === "turn") return json(await turn(body));
-    if (body.action === "invite") return json(await invite(body));
+    diag = [];
+    if (body.action === "turn") return json({ ...(await turn(body)), diag });
+    if (body.action === "invite") return json({ ...(await invite(body)), diag });
     const me = await signedIn(req);
     const fn = actions[body.action];
     if (!fn) throw new Oops("Unknown action.");
     return json(await fn({ me, body }));
   } catch (e) {
+    diag.push(String(e));
     if (e instanceof Oops) return json({ error: e.message }, e.status);
     console.error(e);
-    return json({ error: "Something went wrong on the server." }, 500);
+    return json({ error: "Something went wrong on the server.", diag }, 500);
   }
 });

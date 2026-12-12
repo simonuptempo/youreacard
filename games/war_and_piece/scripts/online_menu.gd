@@ -330,23 +330,23 @@ func _invite_rows(list: VBoxContainer, data: Dictionary) -> void:
 	for i in data.get("sent", []):
 		match str(i["status"]):
 			"pending":
-				rows.append(_invite_row("%s wants to join your game" % i["guest_name"], Color("#4a3d14"),
-					[["Let in", Color("#3cb97a"), _let_in.bind(str(i["code"]), true)], ["Not now", Color("#3a4166"), _let_in.bind(str(i["code"]), false)]]))
+				rows.append(_invite_row(("%s wants a rematch" if i.get("rematch", false) else "%s wants to join your game") % i["guest_name"], Color("#4a3d14"),
+					[["Yes" if i.get("rematch", false) else "Let in", Color("#3cb97a"), _let_in.bind(str(i["code"]), true)], ["No" if i.get("rematch", false) else "Not now", Color("#3a4166"), _let_in.bind(str(i["code"]), false)]]))
 			"open":
 				rows.append(_invite_row("Your code %s · waiting for a friend to enter it" % i["code"], Color("#2b3358"),
 					[["Cancel", Color("#3a4166"), _drop_invite.bind(str(i["code"]))]]))
 			"accepted":
 				if i.get("game_id") != null:
-					rows.append(_invite_row("%s joined your invite" % i["guest_name"], Color("#1f3b33"),
+					rows.append(_invite_row(("Rematch with %s is on" if i.get("rematch", false) else "%s joined your invite") % i["guest_name"], Color("#1f3b33"),
 						[["Open", Color("#4c8dff"), _open_game.bind(str(i["game_id"]))]]))
 	for i in data.get("asked", []):
 		match str(i["status"]):
 			"pending":
-				rows.append(_invite_row("Waiting for %s to let you in" % i["host_name"], Color("#2b3358"),
+				rows.append(_invite_row(("Asked %s for a rematch" if i.get("rematch", false) else "Waiting for %s to let you in") % i["host_name"], Color("#2b3358"),
 					[["Cancel", Color("#3a4166"), _withdraw.bind(str(i["code"]))]]))
 			"accepted":
 				if i.get("game_id") != null:
-					rows.append(_invite_row("%s let you in" % i["host_name"], Color("#1f3b33"),
+					rows.append(_invite_row(("%s said yes to a rematch" if i.get("rematch", false) else "%s let you in") % i["host_name"], Color("#1f3b33"),
 						[["Open", Color("#4c8dff"), _open_game.bind(str(i["game_id"]))]]))
 	if rows.is_empty():
 		return

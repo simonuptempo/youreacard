@@ -24,6 +24,8 @@ class Query {
   delete() { this.op = "delete"; return this; }
   eq(c: string, v: any) { this.filters.push((r) => getPath(r, c) == v); return this; }
   gt(c: string, v: any) { this.filters.push((r) => getPath(r, c) > v); return this; }
+  is(c: string, v: any) { this.filters.push((r) => (getPath(r, c) ?? null) === v); return this; }
+  not(c: string, op: string, v: any) { if (op === "is") this.filters.push((r) => (getPath(r, c) ?? null) !== v); return this; }
   in(c: string, vs: any[]) { this.filters.push((r) => vs.includes(r[c])); return this; }
   or(expr: string) {
     const parts = expr.split(",").map((p) => p.split(".eq."));

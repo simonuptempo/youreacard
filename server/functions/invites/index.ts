@@ -62,14 +62,14 @@ const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
       const keep = (i.status === "open" || i.status === "pending") ? live(i)
         : i.status === "accepted" && new Date(i.created_at) > recent;
       if (!keep) continue;
-      sent.push({ code: i.code, status: i.status, guest_name: i.guest_name ?? "", game_id: i.game_id, created_at: i.created_at });
+      sent.push({ code: i.code, status: i.status, guest_name: i.guest_name ?? "", game_id: i.game_id, created_at: i.created_at, rematch: !!i.rematch_of });
     }
     const { data: theirs } = await db.from(table).select("*").eq("guest", me);
     const asked = [];
     for (const i of theirs ?? []) {
       const keep = i.status === "pending" ? live(i) : i.status === "accepted" && new Date(i.created_at) > recent;
       if (!keep) continue;
-      asked.push({ code: i.code, status: i.status, host_name: await nameOf(i.host), game_id: i.game_id, created_at: i.created_at });
+      asked.push({ code: i.code, status: i.status, host_name: await nameOf(i.host), game_id: i.game_id, created_at: i.created_at, rematch: !!i.rematch_of });
     }
     const newest = (a: any, b: any) => String(b.created_at).localeCompare(String(a.created_at));
     sent.sort(newest);
@@ -109,8 +109,11 @@ const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
   async withdraw({ me, body }) {
     const table = tableFor(body.game);
     const code = String(body.code ?? "").toUpperCase();
+    // A rematch request just goes away; a code opens up again for someone else.
+    await db.from(table).update({ status: "expired" })
+      .eq("code", code).eq("guest", me).eq("status", "pending").not("rematch_of", "is", null);
     await db.from(table).update({ status: "open", guest: null, guest_name: null })
-      .eq("code", code).eq("guest", me).eq("status", "pending");
+      .eq("code", code).eq("guest", me).eq("status", "pending").is("rematch_of", null);
     return { ok: true };
   },
 };

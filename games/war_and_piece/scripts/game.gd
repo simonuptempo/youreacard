@@ -1639,11 +1639,15 @@ func _show_game_over() -> void:
 			o.add_child(card)
 	if _online:   # your record against this person
 		HeadToHead.show(o, "war_and_piece", _game_id, Vector2(60, 900))
+		Rematch.add_to(o, "war_and_piece", _game_id, Vector2(60, 1024))
 	var again := UI.button("Play again" if not _online else "Your games", Vector2(110, 1030), Vector2(500, 96), UI.ACCENT, 34)
+	if _online:   # under the rematch row, beside Main menu
+		again.position = Vector2(60, 1140)
+		again.size = Vector2(290, 80)
 	again.add_theme_font_override("font", UI.font(800))
 	again.pressed.connect(func(): get_tree().reload_current_scene() if not _online else _leave())
 	o.add_child(again)
-	var menu := UI.button("Main menu", Vector2(110, 1140), Vector2(500, 80), Color("#2f3866"), 30)
+	var menu := UI.button("Main menu", Vector2(110, 1140) if not _online else Vector2(370, 1140), Vector2(500, 80) if not _online else Vector2(290, 80), Color("#2f3866"), 30)
 	menu.add_theme_font_override("font", UI.font(800))
 	menu.pressed.connect(func(): get_tree().change_scene_to_file("res://games/war_and_piece/scenes/main.tscn"))
 	o.add_child(menu)

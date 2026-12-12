@@ -953,12 +953,16 @@ func _show_results() -> void:
 		y += 170
 	if _online:   # your record against this person
 		HeadToHead.show(o, "dire_straights", _game_id, Vector2(60, 940))
+		Rematch.add_to(o, "dire_straights", _game_id, Vector2(60, 1060))
 	var again := UI.button("Play again" if not _online else "Your games", Vector2(110, 1064), Vector2(500, 90), UI.ACCENT, 34)
+	if _online:   # under the rematch row, beside Menu
+		again.position = Vector2(60, 1170)
+		again.size = Vector2(290, 70)
 	again.name = "Again"
 	again.add_theme_color_override("font_color", Color("#1b2038"))
 	again.pressed.connect(func(): get_tree().reload_current_scene() if not _online else _leave())
 	o.add_child(again)
-	var menu := UI.button("Menu", Vector2(210, 1170), Vector2(300, 70), DARK, 26)
+	var menu := UI.button("Menu", Vector2(210, 1170) if not _online else Vector2(370, 1170), Vector2(300, 70) if not _online else Vector2(290, 70), DARK, 26)
 	menu.pressed.connect(func():
 		_online = false
 		get_tree().change_scene_to_file("res://games/dire_straights/scenes/main.tscn"))

@@ -80,9 +80,91 @@ async function gameView(row: Record<string, any>, seat: number, game: Game) {
   };
 }
 
+// ------------------------------------------------------------------ rematch
+// Either player asks from the results screen; the other says yes or no. The request is a row in
+// yq_invites (host = the one who answers, guest = the one asking, rematch_of = the finished game), so
+// it also shows in "Your games" and sends the usual notification. A yes deals a new game with no
+// code: the loser of the last game sits in seat 0 and goes first (a draw: coin flip).
+
+async function rematchRow(gameId: string) {
+  const { data } = await db.from("yq_invites").select("*").eq("rematch_of", gameId).order("created_at", { ascending: false }).limit(1);
+  return data?.[0] ?? null;
+}
+
+async function finishedGameFor(me: string, gameId: unknown) {
+  const { data: old } = await db.from("yq_games").select("id, seat0, seat1, status, winner").eq("id", String(gameId ?? "")).maybeSingle();
+  if (!old || (old.seat0 !== me && old.seat1 !== me)) throw new Oops("Game not found.", 404);
+  if (old.status !== "finished") throw new Oops("This game isn't over yet.");
+  const them = old.seat0 === me ? old.seat1 : old.seat0;
+  if (!them) throw new Oops("Your opponent has left the game.");
+  return { old, them };
+}
+
+/** A yes: claim the request (so two taps can't deal two games), then deal with the loser first. */
+async function acceptRematch(inv: Record<string, any>) {
+  const { data: claimed } = await db.from("yq_invites").update({ status: "accepted" }).eq("code", inv.code).eq("status", "pending").select("code");
+  if (!claimed?.length) {
+    const now = await rematchRow(inv.rematch_of);
+    return { status: now?.status === "accepted" ? "accepted" : "none", game_id: now?.game_id ?? null };
+  }
+  const { data: old } = await db.from("yq_games").select("seat0, seat1, winner").eq("id", inv.rematch_of).maybeSingle();
+  let loser = old && old.winner === 0 ? old.seat1 : old && old.winner === 1 ? old.seat0 : null;
+  if (!loser) loser = crypto.getRandomValues(new Uint8Array(1))[0] % 2 ? inv.host : inv.guest;
+  const other = loser === inv.host ? inv.guest : inv.host;
+  const gameId = await newGame(loser, other, "invite");
+  await db.from("yq_invites").update({ game_id: gameId }).eq("code", inv.code);
+  return { status: "accepted", game_id: gameId };
+}
+
 type Ctx = { me: string; body: Record<string, any> };
 
 const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
+  // ---- rematch (see above)
+  async rematch({ me, body }) {
+    const { old, them } = await finishedGameFor(me, body.game_id);
+    const r = await rematchRow(old.id);
+    if (r?.status === "accepted") return { status: "accepted", game_id: r.game_id };
+    if (r?.status === "pending" && r.host === me) return acceptRematch(r);   // they asked too: that's a yes
+    if (r?.status === "pending") return { status: "asked_by_me" };
+    const p = await profile(me);
+    for (let i = 0; i < 5; i++) {
+      const code = newCode();
+      const { error } = await db.from("yq_invites").insert({ code, host: them, guest: me, guest_name: p.display_name, status: "open", rematch_of: old.id });
+      if (error) continue;
+      // open → pending, so the database sends them the "wants a rematch" notification
+      await db.from("yq_invites").update({ status: "pending" }).eq("code", code);
+      return { status: "asked_by_me" };
+    }
+    throw new Oops("Couldn't ask for a rematch. Try again.", 500);
+  },
+
+  async rematch_status({ me, body }) {
+    const { old, them } = await finishedGameFor(me, body.game_id);
+    const r = await rematchRow(old.id);
+    const name = (await profile(them)).display_name;
+    if (!r) return { status: "none", name };
+    if (r.status === "accepted") return { status: r.game_id ? "accepted" : "starting", game_id: r.game_id, name };
+    if (r.status === "pending") return { status: r.guest === me ? "asked_by_me" : "asked_by_them", name };
+    if (r.status === "declined" && r.guest === me) return { status: "declined", name };
+    return { status: "none", name };
+  },
+
+  /** Yes or no to their request (from the results screen; "Your games" uses respond_invite). */
+  async rematch_answer({ me, body }) {
+    const { old } = await finishedGameFor(me, body.game_id);
+    const r = await rematchRow(old.id);
+    if (!r || r.status !== "pending" || r.host !== me) throw new Oops("They're not waiting on a rematch anymore.");
+    if (body.accept) return acceptRematch(r);
+    await db.from("yq_invites").update({ status: "declined" }).eq("code", r.code).eq("status", "pending");
+    return { status: "declined" };
+  },
+
+  async rematch_cancel({ me, body }) {
+    const { old } = await finishedGameFor(me, body.game_id);
+    await db.from("yq_invites").update({ status: "expired" }).eq("rematch_of", old.id).eq("guest", me).eq("status", "pending");
+    return { status: "none" };
+  },
+
   async me({ me }) {
     return { profile: await profile(me) };
   },
@@ -127,6 +209,11 @@ const actions: Record<string, (c: Ctx) => Promise<unknown>> = {
     const { data: inv } = await db.from("yq_invites").select("*").eq("code", code).maybeSingle();
     if (!inv || inv.host !== me) throw new Oops("Invite not found.", 404);
     if (inv.status !== "pending") throw new Oops("Nobody is waiting on that code yet.");
+    if (inv.rematch_of) {
+      if (body.accept) return acceptRematch(inv);
+      await db.from("yq_invites").update({ status: "declined" }).eq("code", code).eq("status", "pending");
+      return { status: "declined" };
+    }
     if (!body.accept) {
       await db.from("yq_invites").update({ status: "open", guest: null, guest_name: null }).eq("code", code);
       return { status: "open" };

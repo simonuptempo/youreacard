@@ -1265,7 +1265,8 @@ func _show_game_over() -> void:
 	_save_game()  # a finished game isn't reopened
 	if _online:
 		HeadToHead.show(o, "gem_heist", _online_game, Vector2(60, 910))   # your record against this person
-		var back := UI.button("Back to your games", Vector2(160, 1040), Vector2(400, 80), UI.ACCENT, 28)
+		Rematch.add_to(o, "gem_heist", _online_game, Vector2(60, 1034))
+		var back := UI.button("Back to your games", Vector2(160, 1146), Vector2(400, 76), Color("#2f3866"), 26)
 		back.pressed.connect(_leave)
 		o.add_child(back)
 		_fade_in_late([back])
