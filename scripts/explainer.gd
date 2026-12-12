@@ -18,8 +18,6 @@ const ACTIONS := [
 	["lockpick", "Break into their vault and pick a face-down card. A Defense gets defused (discarded). Anything else is a decoy, and you keep it. Defense cards can't stop a Lockpick."],
 	["swipe", "Heist: take a gem from their unfinished set."],
 	["grand", "Grand Heist: take a finished set of gems, every gem in it."],
-	["windfall", "Lucky you! When you draw it, you \"find\" up to 10 spent bills from the discard pile. Then draw another card.", "Plays itself when drawn"],
-	["doublecross", "Uh-oh! When you draw it, someone steals up to 10 bills from your bank. Then draw another card.", "Plays itself when drawn"],
 ]
 const DEFENSES := [
 	["shield", "Blocks the action."],

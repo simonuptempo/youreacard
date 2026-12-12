@@ -11,7 +11,7 @@ func _go() -> void:
 	var CV = load("res://scripts/card_view.gd")
 	var kinds: Array = []
 	var counts := {}
-	for c in CardDB.build_deck():
+	for c in CardDB.build_deck(true):
 		if not kinds.has(c["kind"]):
 			kinds.append(c["kind"])
 		counts[c["kind"]] = counts.get(c["kind"], 0) + 1

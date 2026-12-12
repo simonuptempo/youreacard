@@ -63,6 +63,8 @@ export const ACTIONS: [string, string, string, number][] = [
   ["doublecross", "Double Crossed", "tool", 1],
 ];
 const WINDFALL_CAP = 10;
+// Printed cards the app doesn't deal (they confused players); older games may still hold them.
+const PRINT_ONLY = ["windfall", "doublecross"];
 const ACTION_NAME: Record<string, string> = Object.fromEntries(ACTIONS.map((a) => [a[0], a[1]]));
 const COSTS: Record<string, number> = { swipe: 2, swap: 1, shakedown: 1, grand: 5, lockpick: 2 };
 export const HEISTS = ["swipe", "swap", "shakedown", "grand", "payup"];
@@ -96,7 +98,7 @@ export function buildDeck(): Card[] {
   const deck: Card[] = [];
   let id = 1;
   for (const c of COLORS) for (let i = 0; i < TREASURES[c].count; i++) deck.push({ id: id++, kind: c });
-  for (const [k, , , n] of ACTIONS) for (let i = 0; i < n; i++) deck.push({ id: id++, kind: k });
+  for (const [k, , , n] of ACTIONS) if (!PRINT_ONLY.includes(k)) for (let i = 0; i < n; i++) deck.push({ id: id++, kind: k });
   return deck;
 }
 

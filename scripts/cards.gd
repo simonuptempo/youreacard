@@ -1,6 +1,7 @@
 class_name CardDB
 extends RefCounted
-## Card definitions for You're a Card. 89 cards: 29 gems, 20 bills, 40 actions (7 of them Defenses).
+## Card definitions for You're a Card. The app deals 87 cards: 29 gems, 20 bills, 38 actions (7 of them Defenses).
+## The printed deck also has Windfall and Double Crossed (89 cards); the app leaves them out.
 ## (In code, gems are still called "treasures" and bills "money"/"loot".)
 
 const COLORS := ["ruby", "emerald", "sapphire", "topaz", "diamond", "amethyst"]
@@ -39,6 +40,10 @@ const ACTIONS := {
 ## Windfall: the most bills (by value) it can take from the discard pile.
 ## Double Crossed: the most bills it can take from your bank.
 const WINDFALL_CAP := 10
+
+## Printed cards the app doesn't deal (they confused players). Games dealt before they were taken
+## out may still hold them, so they still play.
+const PRINT_ONLY := ["windfall", "doublecross"]
 
 ## Bills each card costs to play, paid automatically from your bank.
 const COSTS := {"swipe": 2, "swap": 1, "shakedown": 1, "grand": 5, "lockpick": 2}
@@ -136,7 +141,7 @@ static func tint(color: String) -> Color:
 	return TREASURES[color]["tint"]
 
 
-static func build_deck() -> Array:
+static func build_deck(for_print := false) -> Array:
 	var deck: Array = []
 	var next_id := 1
 	for color in COLORS:
@@ -144,6 +149,8 @@ static func build_deck() -> Array:
 			deck.append({"id": next_id, "kind": color})
 			next_id += 1
 	for kind in ACTIONS.keys():
+		if kind in PRINT_ONLY and not for_print:
+			continue
 		for i in ACTIONS[kind]["count"]:
 			deck.append({"id": next_id, "kind": kind})
 			next_id += 1
